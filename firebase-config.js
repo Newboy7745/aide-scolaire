@@ -11,5 +11,5 @@ export const configured = !!CFG.apiKey && !String(CFG.apiKey).startsWith('COLLER
 
 // Lien court (TinyURL) utilisé par le bouton « Partager l'application »,
 // pour que ni GitHub ni votre pseudo n'apparaissent. À créer vous-même sur tinyurl.com.
-export const SHARE_URL = 'COLLER_ICI';
+export const SHARE_URL = 'https://tinyurl.com/aide-sablons';
 export const shareConfigured = /^https?:\/\//.test(SHARE_URL);
