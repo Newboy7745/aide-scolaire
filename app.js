@@ -1,6 +1,6 @@
 import { CFG, configured, SHARE_URL, shareConfigured } from './firebase-config.js';
 import { NIVEAUX, SUBJECTS, AVATARS, anneeScolaire, niveauSuivant, domainesPour } from './data.js';
-import { createBackend } from './backend.js';
+import { createBackend, kidKey } from './backend.js';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -33,6 +33,7 @@ const fmt = (ts) => new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month
 const roleLabel = (p) => (p?.role === 'papa' ? 'Papa' : p?.role === 'maman' ? 'Maman'
   : (p?.roleAutre ? p.roleAutre.charAt(0).toUpperCase() + p.roleAutre.slice(1) : 'Parent'));
 const childTag = (c) => `${c.prenom}${c.initiale ? ' ' + c.initiale + '.' : ''}`;
+const childKeyOf = (c) => kidKey(c.prenom, c.initiale);
 const labelFor = (c) => `${roleLabel(S.profile)} de ${childTag(c)}`; // seule mention visible des autres parents
 const needsVerify = () => B.mode === 'firebase' && S.user && !S.user.verified;
 
@@ -271,7 +272,7 @@ function classeView(c) {
 
 function pendingView(c) {
   return `<div class="card empty"><div class="big">⏳</div><h3>Demande envoyée</h3>
-    <p class="muted">Un parent du groupe doit accepter votre demande. Il verra la mention « ${esc(labelFor(c))} » et votre adresse mail partiellement masquée.</p>
+    <p class="muted">Votre demande doit être acceptée par un parent du groupe. Si ${esc(c.prenom)} est déjà inscrit par un autre parent, c'est ce parent qui valide. Il verra la mention « ${esc(labelFor(c))} » et votre adresse mail partiellement masquée.</p>
     <button class="btn" data-a="checkJoin">Vérifier maintenant</button>
     <button class="btn ghost" data-a="cancelJoin">Annuler la demande</button></div>`;
 }
@@ -286,14 +287,21 @@ function memberView(c) {
   return `<div class="card"><h3>${esc(groupLabel(g))}</h3>
       <p class="muted">Année ${esc(g.annee)} · ${info ? members.length : '…'} parent${members.length > 1 ? 's' : ''} dans le groupe</p>
       <div class="code">${esc(g.code)}</div>
-      <p class="hint">Donnez ce code aux autres parents de la même classe. Chaque nouvelle demande doit être acceptée par un parent du groupe.</p>
+      <p class="hint">Donnez ce code aux autres parents de la même classe. Chaque demande doit être acceptée par un parent du groupe ; pour un enfant déjà inscrit, par le premier parent inscrit pour cet enfant.</p>
       <button class="btn" data-a="shareCode">📤 Envoyer le code</button>
       <button class="btn danger" data-a="leaveClass">Quitter ce groupe</button></div>
     ${pending.length ? `<div class="card"><h3>Demandes à accepter</h3>
-      ${pending.map((p) => `<div class="req"><b>${esc(p.label)}</b>
+      ${pending.map((p) => {
+        const owner = members.find((m) => m.uid === p.ownerUid);
+        const note = p.mine ? 'Même enfant que le vôtre : à vous de confirmer que c\'est bien un parent de votre enfant.'
+          : p.ownerUid ? `Cet enfant est déjà inscrit par « ${esc(owner?.label || 'un autre parent')} » : c'est à ce parent d'accepter.${p.canApprove ? ' Vous pouvez trancher en tant qu\'administrateur.' : ''}`
+          : 'Nouvel enfant dans le groupe : un parent du groupe peut accepter.';
+        return `<div class="req"><b>${esc(p.label)}</b>
         <span class="muted">${esc(p.emailMasked || '')} · ${fmt(p.createdAt)}</span>
-        <div class="btns"><button class="btn small" data-a="approve" data-g="${esc(g.groupId)}" data-u="${esc(p.uid)}">Accepter</button>
-        <button class="btn small ghost" data-a="reject" data-g="${esc(g.groupId)}" data-u="${esc(p.uid)}">Refuser</button></div></div>`).join('')}
+        <p class="hint" style="margin:4px 0">${note}</p>
+        <div class="btns">${p.canApprove ? `<button class="btn small" data-a="approve" data-g="${esc(g.groupId)}" data-u="${esc(p.uid)}">Accepter</button>
+        <button class="btn small ghost" data-a="reject" data-g="${esc(g.groupId)}" data-u="${esc(p.uid)}">Refuser</button>` : '<span class="muted">En attente de ce parent</span>'}</div></div>`;
+      }).join('')}
       <p class="hint">Acceptez uniquement des parents que vous connaissez (par exemple ceux de votre groupe de messagerie de classe).</p></div>` : ''}
     <div class="section-title">Historique du groupe</div>
     <div class="card">${members.length ? members.map((m) => `<div class="hist"><div class="grow"><b>${esc(m.label || 'Parent')}</b>
@@ -561,13 +569,13 @@ $app.addEventListener('submit', async (e) => {
       const enseignant = f.querySelector('#g-ens').value.trim();
       const ecole = f.querySelector('#g-eco').value.trim();
       try {
-        const g = await B.createGroup({ niveau: c.niveau, enseignant, ecole, annee: curYear, label: labelFor(c) });
+        const g = await B.createGroup({ niveau: c.niveau, enseignant, ecole, annee: curYear, label: labelFor(c), childKey: childKeyOf(c) });
         await saveChild({ ...c, classe: g }); setError(''); render(); toast('Groupe créé ✅');
       } catch (err) { setError(frError(err), 'create'); render(); }
     } else if (kind === 'joinClass') {
       const c = active();
       try {
-        const r = await B.requestJoin(f.querySelector('#g-code').value, labelFor(c));
+        const r = await B.requestJoin(f.querySelector('#g-code').value, labelFor(c), childKeyOf(c));
         if (r.pending) {
           await saveChild({ ...c, classe: { groupId: r.groupId, code: r.code, pending: true } });
           setError(''); render(); toast('Demande envoyée : un parent du groupe doit l\'accepter.');

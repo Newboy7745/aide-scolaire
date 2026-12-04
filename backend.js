@@ -11,6 +11,12 @@ function newCode() {
 }
 
 // j***@gmail.com : permet de reconnaître une personne sans révéler son adresse
+// Clé stable d'un enfant dans un groupe : prénom + initiale, sans accents ni espaces
+export function kidKey(prenom, initiale) {
+  const n = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return `${n(prenom)}-${n(initiale)}`;
+}
+
 export function maskEmail(email) {
   if (!email || !email.includes('@')) return '';
   const [u, d] = email.split('@');
@@ -107,7 +113,7 @@ async function firebaseBackend(cfg) {
     deleteChild: (id) => fs.deleteDoc(fs.doc(db, 'users', uid(), 'children', id)),
 
     /* groupes de classe */
-    async createGroup({ niveau, enseignant, ecole, annee, label }) {
+    async createGroup({ niveau, enseignant, ecole, annee, label, childKey }) {
       let code = newCode();
       for (let i = 0; i < 5; i++) {
         const ex = await fs.getDoc(fs.doc(db, 'classCodes', code));
@@ -117,11 +123,12 @@ async function firebaseBackend(cfg) {
       const gref = fs.doc(fs.collection(db, 'classGroups'));
       await fs.setDoc(gref, { niveau, enseignant, ecole, annee, code, createdBy: uid(), createdAt: Date.now() });
       await fs.setDoc(fs.doc(db, 'classCodes', code), { groupId: gref.id, createdBy: uid() });
-      await fs.setDoc(gdoc(gref.id, 'members', uid()), { code, joinedAt: Date.now(), label, role: 'admin' });
+      await fs.setDoc(gdoc(gref.id, 'members', uid()), { code, joinedAt: Date.now(), label, childKey, role: 'admin' });
+      await this.ensureKid(gref.id);
       return { groupId: gref.id, code, niveau, enseignant, ecole, annee, pending: false };
     },
     // Demande à rejoindre : un parent déjà membre doit accepter
-    async requestJoin(codeRaw, label) {
+    async requestJoin(codeRaw, label, childKey) {
       const code = codeRaw.trim().toUpperCase();
       const c = await fs.getDoc(fs.doc(db, 'classCodes', code));
       if (!c.exists()) throw new Error('Code introuvable. Vérifiez-le auprès de l\'autre parent.');
@@ -129,37 +136,74 @@ async function firebaseBackend(cfg) {
       const already = await fs.getDoc(gdoc(gid, 'members', uid()));
       if (already.exists()) return { ...(await this.checkJoin(gid)), pending: false };
       await fs.setDoc(gdoc(gid, 'pending', uid()), {
-        code, label, emailMasked: maskEmail(auth.currentUser.email), createdAt: Date.now(),
+        code, label, childKey, emailMasked: maskEmail(auth.currentUser.email), createdAt: Date.now(),
       });
       return { groupId: gid, code, pending: true };
     },
     async checkJoin(gid) {
       const m = await fs.getDoc(gdoc(gid, 'members', uid()));
       if (!m.exists()) return null;
+      await this.ensureKid(gid);
       const g = await fs.getDoc(gdoc(gid));
       const d = g.data();
       return { groupId: gid, code: d.code, niveau: d.niveau, enseignant: d.enseignant, ecole: d.ecole, annee: d.annee, pending: false };
     },
+    // Le premier parent inscrit pour un enfant en devient le référent : c'est lui qui valide les demandes pour cet enfant
+    async ensureKid(gid) {
+      try {
+        const m = await fs.getDoc(gdoc(gid, 'members', uid()));
+        const key = m.exists() && m.data().childKey;
+        if (!key) return;
+        const k = await fs.getDoc(gdoc(gid, 'kids', key));
+        if (!k.exists()) await fs.setDoc(gdoc(gid, 'kids', key), { ownerUid: uid(), createdAt: Date.now() });
+      } catch { /* pas bloquant */ }
+    },
     async listMembers(gid) {
+      await this.ensureKid(gid);
       const s = await fs.getDocs(fs.collection(db, 'classGroups', gid, 'members'));
       return s.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => a.joinedAt - b.joinedAt);
     },
     async listPending(gid) {
-      const s = await fs.getDocs(fs.collection(db, 'classGroups', gid, 'pending'));
-      return s.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => a.createdAt - b.createdAt);
+      const [s, me] = await Promise.all([
+        fs.getDocs(fs.collection(db, 'classGroups', gid, 'pending')),
+        fs.getDoc(gdoc(gid, 'members', uid())),
+      ]);
+      const admin = me.exists() && me.data().role === 'admin';
+      const list = s.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => a.createdAt - b.createdAt);
+      // Pour chaque demande : l'enfant est-il déjà inscrit par un autre parent ? Si oui, c'est ce parent qui valide.
+      await Promise.all(list.map(async (p) => {
+        const k = p.childKey ? await fs.getDoc(gdoc(gid, 'kids', p.childKey)) : null;
+        p.ownerUid = k && k.exists() ? k.data().ownerUid : null;
+        p.mine = p.ownerUid === uid();
+        p.canApprove = !p.ownerUid || p.mine || admin;
+      }));
+      return list;
     },
     async approve(gid, applicantUid) {
       const p = await fs.getDoc(gdoc(gid, 'pending', applicantUid));
       if (!p.exists()) return;
       const d = p.data();
       await fs.setDoc(gdoc(gid, 'members', applicantUid), {
-        code: d.code, joinedAt: Date.now(), label: d.label, role: 'member', approvedBy: uid(),
+        code: d.code, joinedAt: Date.now(), label: d.label, childKey: d.childKey, role: 'member', approvedBy: uid(),
       });
       await fs.deleteDoc(gdoc(gid, 'pending', applicantUid));
     },
     reject: (gid, applicantUid) => fs.deleteDoc(gdoc(gid, 'pending', applicantUid)),
-    removeMember: (gid, memberUid) => fs.deleteDoc(gdoc(gid, 'members', memberUid)),
+    async freeKid(gid, memberUid) {
+      try {
+        const m = await fs.getDoc(gdoc(gid, 'members', memberUid));
+        const key = m.exists() && m.data().childKey;
+        if (!key) return;
+        const k = await fs.getDoc(gdoc(gid, 'kids', key));
+        if (k.exists() && k.data().ownerUid === memberUid) await fs.deleteDoc(gdoc(gid, 'kids', key));
+      } catch { /* pas bloquant */ }
+    },
+    async removeMember(gid, memberUid) {
+      await this.freeKid(gid, memberUid);
+      await fs.deleteDoc(gdoc(gid, 'members', memberUid));
+    },
     async leaveGroup(gid) {
+      await this.freeKid(gid, uid());
       await Promise.allSettled([fs.deleteDoc(gdoc(gid, 'members', uid())), fs.deleteDoc(gdoc(gid, 'pending', uid()))]);
     },
   };
