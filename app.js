@@ -233,7 +233,7 @@ function staffShell() {
     : tab === 'matieres' ? `<h1>Matières</h1><p class="sub">${esc(teacherName(t))} · ${esc(t.niveaux.join(', '))}</p>`
     : tab === 'devoirs' ? `<h1>Devoirs</h1><p class="sub">${esc(teacherName(t))}</p>`
     : `<h1>Ma classe</h1><p class="sub">${esc(teacherName(t))} · ${esc(t.niveaux.join(', '))}</p>`;
-  const body = tab === 'profil' ? staffProfileView() : dir ? directionView() : tab === 'matieres' ? teacherMatieres() : tab === 'devoirs' ? teacherDevoirs() : teacherClasseView();
+  const body = (tab === tabs[0][0] ? yearBar() : '') + (tab === 'profil' ? staffProfileView() : dir ? directionView() : tab === 'matieres' ? teacherMatieres() : tab === 'devoirs' ? teacherDevoirs() : teacherClasseView());
   const nav = tabs.map(([id, ic, lb]) => `<button class="${tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span>${lb}</button>`).join('');
   return `<header class="top">${headBtns()}${head}</header><main class="main">${testBanner()}${roBanner()}${needsVerify() ? verifyBanner() : ''}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
 }
@@ -360,7 +360,7 @@ function roBanner() {
   return ro() ? `<div class="banner"><b>📚 Année ${esc(S.year)}</b><p>Vous consultez une année passée : lecture seule.</p><button class="btn small" data-a="yearBack">Revenir à ${esc(curYear)}</button></div>` : '';
 }
 function roEmptyView() {
-  return `<div class="login"><h1 class="plain">Année ${esc(S.year)}</h1><div class="card empty"><div class="big">📚</div><p class="muted">Aucun enfant n'était enregistré cette année-là.</p>
+  return `<div class="login">${yearBar()}<h1 class="plain">Année ${esc(S.year)}</h1><div class="card empty"><div class="big">📚</div><p class="muted">Aucun enfant n'était enregistré cette année-là.</p>
     <button class="btn" data-a="yearBack">Revenir à ${esc(curYear)}</button></div><button class="link" data-a="logout">Se déconnecter</button></div>`;
 }
 function yearCard() {
@@ -374,7 +374,6 @@ function loginView() {
     <img class="brand-logo" src="icon-v2-192.png" alt="" width="132" height="132">
     <img class="wordmark" src="logo-texte.png" alt="Aide scolaire - École des Sablons">
     <p class="tag">Leçons, devoirs et exercices du CP au CM2,<br>avec un suivi pour chaque enfant.</p>
-    ${yearBar()}
     ${local ? `<div class="card soft"><b>Mode test</b><p class="muted">Firebase n'est pas encore configuré : tout est gardé sur cet appareil. Les connexions Google et mail s'activeront après la configuration.</p></div>
       <button class="btn" data-a="local">Essayer l'application</button>` : ''}
     ${S.fbDown ? '' : `<button class="btn google" data-a="google">
@@ -512,8 +511,9 @@ function yearBanner(c) {
 }
 
 function homeView(c) {
-  return `${yearBanner(c)}
-    <div class="card soft"><h3>📝 Devoirs du jour</h3><p class="muted">Les devoirs de la maîtresse ou du maître apparaîtront ici (étape 3).</p></div>
+  const hw = contentsFor(c, classGid(c)).filter((x) => isHw(x) && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)) && !(c.faits && c.faits[x.id]));
+  return `${yearBar()}${yearBanner(c)}
+    <div class="card soft"><h3>📝 Devoirs</h3>${hw.length ? `<p class="muted">${hw.length} devoir${hw.length > 1 ? 's' : ''} ou évaluation${hw.length > 1 ? 's' : ''} à faire.</p><button class="btn small" data-a="tab" data-id="devoirs">Voir les devoirs</button>` : '<p class="muted">Rien à faire pour le moment 🎉</p>'}</div>
     <div class="section-title">Mes matières</div>
     <div class="grid">${SUBJECTS.map((s) => `<button class="subject" style="--c:${s.couleur}" data-a="openSubject" data-id="${s.id}">
       <span class="em">${s.emoji}</span><b>${esc(s.nom)}</b><span>0 leçon</span></button>`).join('')}</div>`;
