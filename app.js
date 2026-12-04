@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const S = {
   ready: false, user: null, profile: null, children: [], activeId: null,
   tab: 'home', subject: null, modal: null, error: '', errorFor: '', notice: '', busy: false,
-  join: null, mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
+  join: null, teachers: null, mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
 };
 let B, FB, LB;
 let deferredPrompt = null;
@@ -258,7 +258,42 @@ function devoirsView() {
 }
 
 /* ---------- classe ---------- */
-function groupLabel(g) { return `${g.niveau} · ${g.enseignant}${g.ecole ? ' · ' + g.ecole : ''}`; }
+function groupLabel(g) { return `${g.niveau} · ${g.enseignant}`; }
+const teacherName = (t) => `${t.genre} ${t.nom}`;
+
+// Annuaire partagé des enseignants (chargé à la demande)
+async function loadTeachers() {
+  if (S.teachers === 'loading') return;
+  S.teachers = 'loading';
+  try { S.teachers = await B.listTeachers(); } catch { S.teachers = []; }
+  if (S.tab === 'classe') render();
+}
+
+function createClassForm(c) {
+  if (S.teachers === null) loadTeachers();
+  const loaded = Array.isArray(S.teachers);
+  const list = loaded ? S.teachers.filter((t) => (t.niveaux || []).includes(c.niveau)) : [];
+  const none = loaded && !list.length;
+  return `<form class="card" data-form="createClass"><h3>Créer le groupe de ${esc(c.prenom)}</h3>
+      <label for="g-ens">Enseignant(e)</label>
+      <select id="g-ens" ${loaded ? '' : 'disabled'}>${loaded ? `<option value="">–</option>${list.map((t) =>
+        `<option value="${esc(t.id)}">${esc(teacherName(t))} · ${esc(t.prenom)} (${esc((t.niveaux || []).join(', '))})</option>`).join('')}
+        <option value="__new" ${none ? 'selected' : ''}>Mon enseignant(e) n'est pas dans la liste</option>` : '<option>Chargement…</option>'}</select>
+      <div id="g-new" ${none ? '' : 'hidden'}>
+        <label for="t-genre">Genre</label>
+        <select id="t-genre"><option value="">–</option><option>Monsieur</option><option>Madame</option></select>
+        <label for="t-nom">Nom de famille</label>
+        <input id="t-nom" maxlength="40" autocomplete="off">
+        <label for="t-prenom">Prénom</label>
+        <input id="t-prenom" maxlength="40" autocomplete="off">
+        <label>Niveaux présents dans la classe</label>
+        <div class="lvls">${NIVEAUX.map((n) => `<label><input type="checkbox" value="${n}" ${n === c.niveau ? 'checked disabled' : ''}><span>${n}</span></label>`).join('')}</div>
+        <p class="hint">Cochez tous les niveaux de la classe. Cet enseignant sera proposé aux autres parents.</p>
+      </div>
+      <p class="hint">Niveau de ${esc(c.prenom)} : ${esc(c.niveau)} · année ${esc(curYear)}. Pour chaque enfant, le premier parent inscrit valide les demandes des autres parents du même enfant.</p>
+      <p class="err" id="g-err" hidden></p>
+      <button class="btn" type="submit">Créer et obtenir le code</button></form>`;
+}
 
 function verifyBanner() {
   const t = lastSent();
@@ -283,14 +318,7 @@ function classeView(c) {
   if (c.classe) return memberView(c);
   if (S.join && S.join.childId === c.id) return joinAskView(c);
   return `<div class="card soft"><b>Groupe de classe</b><p class="muted">Un groupe réunit les parents d'un même niveau avec le même enseignant. Les contenus ajoutés par l'un sont partagés avec les autres (uniquement le texte, jamais les photos ni les réponses des enfants). Vous ne voyez jamais la liste des enfants du groupe, et les autres parents ne voient jamais la vôtre.</p></div>
-    <form class="card" data-form="createClass"><h3>Créer le groupe de ${esc(c.prenom)}</h3>
-      <label for="g-ens">Nom de l'enseignant(e)</label>
-      <input id="g-ens" required maxlength="40">
-      <label for="g-eco">École (facultatif)</label>
-      <input id="g-eco" maxlength="50">
-      <p class="hint">Niveau : ${esc(c.niveau)} · année ${esc(curYear)}. Pour chaque enfant, le premier parent inscrit valide les demandes des autres parents du même enfant.</p>
-      ${S.error && S.errorFor === 'create' ? `<p class="err">${esc(S.error)}</p>` : ''}
-      <button class="btn" type="submit">Créer et obtenir le code</button></form>
+    ${createClassForm(c)}
     <form class="card" data-form="joinClass"><h3>Rejoindre avec un code</h3>
       <label for="g-code">Code reçu d'un autre parent</label>
       <input id="g-code" required maxlength="6" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px">
@@ -574,6 +602,10 @@ $app.addEventListener('click', async (e) => {
   try { await fn(t, e); } catch (err) { toast(frError(err)); }
 });
 
+$app.addEventListener('change', (e) => {
+  if (e.target.id === 'g-ens') { const n = document.getElementById('g-new'); if (n) n.hidden = e.target.value !== '__new'; }
+});
+
 $app.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target.closest('form'); if (!f) return;
@@ -631,12 +663,26 @@ $app.addEventListener('submit', async (e) => {
       S.modal = null; setError(''); render();
     } else if (kind === 'createClass') {
       const c = active();
-      const enseignant = f.querySelector('#g-ens').value.trim();
-      const ecole = f.querySelector('#g-eco').value.trim();
+      const fail = (m) => { const e = f.querySelector('#g-err'); e.textContent = m; e.hidden = false; };
+      const sel = f.querySelector('#g-ens').value;
+      if (!sel) return fail('Choisissez votre enseignant(e) dans la liste.');
       try {
-        const g = await B.createGroup({ niveau: c.niveau, enseignant, ecole, annee: curYear, label: labelFor(c), childKey: childKeyOf(c) });
+        let teacher;
+        if (sel === '__new') {
+          const genre = f.querySelector('#t-genre').value;
+          const nom = fmtPrenom(f.querySelector('#t-nom').value);
+          const prenom = fmtPrenom(f.querySelector('#t-prenom').value);
+          if (!['Monsieur', 'Madame'].includes(genre)) return fail('Choisissez Monsieur ou Madame.');
+          if (!nom) return fail('Écrivez le nom de famille de l\'enseignant(e).');
+          if (!prenom) return fail('Écrivez le prénom de l\'enseignant(e).');
+          const niveaux = [...new Set([c.niveau, ...[...f.querySelectorAll('.lvls input:checked')].map((i) => i.value)])]
+            .sort((a, b) => NIVEAUX.indexOf(a) - NIVEAUX.indexOf(b));
+          teacher = await B.registerTeacher({ genre, nom, prenom, niveaux });
+          S.teachers = null;
+        } else teacher = S.teachers.find((t) => t.id === sel);
+        const g = await B.createGroup({ niveau: c.niveau, teacher, annee: curYear, label: labelFor(c), childKey: childKeyOf(c) });
         await saveChild({ ...c, classe: g }); setError(''); render(); toast('Groupe créé ✅');
-      } catch (err) { setError(frError(err), 'create'); render(); }
+      } catch (err) { fail(frError(err)); }
     } else if (kind === 'joinClass') {
       const c = active();
       try {

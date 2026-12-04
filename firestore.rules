@@ -26,6 +26,31 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Annuaire des enseignants, partagé entre parents (nom, genre, niveaux de la classe ; rien sur les enfants)
+    match /teachers/{tid} {
+      allow get, list: if verified();
+      allow create: if verified() && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.genre in ['Monsieur', 'Madame']
+        && request.resource.data.nom is string && request.resource.data.nom.size() > 0 && request.resource.data.nom.size() <= 40
+        && request.resource.data.prenom is string && request.resource.data.prenom.size() > 0 && request.resource.data.prenom.size() <= 40
+        && request.resource.data.niveaux is list && request.resource.data.niveaux.size() >= 1 && request.resource.data.niveaux.size() <= 5;
+      // On peut seulement ajouter des niveaux à la classe d'un enseignant déjà enregistré
+      allow update: if verified()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['niveaux'])
+        && request.resource.data.niveaux.hasAll(resource.data.niveaux)
+        && request.resource.data.niveaux.size() <= 5;
+      allow delete: if false;
+    }
+
+    // Une seule classe par enseignant, niveau et année : empêche deux groupes pour la même classe
+    match /classKeys/{key} {
+      allow get: if verified();
+      allow list: if false;
+      allow create: if verified() && request.resource.data.createdBy == request.auth.uid;
+      allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+      allow update: if false;
+    }
+
     // Groupes de classe : visibles uniquement par leurs membres
     match /classGroups/{gid} {
       allow create: if verified() && request.resource.data.createdBy == request.auth.uid;

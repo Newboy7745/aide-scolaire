@@ -113,19 +113,53 @@ async function firebaseBackend(cfg) {
     deleteChild: (id) => fs.deleteDoc(fs.doc(db, 'users', uid(), 'children', id)),
 
     /* groupes de classe */
-    async createGroup({ niveau, enseignant, ecole, annee, label, childKey }) {
-      let code = newCode();
-      for (let i = 0; i < 5; i++) {
-        const ex = await fs.getDoc(fs.doc(db, 'classCodes', code));
-        if (!ex.exists()) break;
-        code = newCode();
+    // Annuaire des enseignants : partagé entre tous les parents (nom et niveaux de la classe, rien sur les enfants)
+    async listTeachers() {
+      const snap = await fs.getDocs(fs.collection(db, 'teachers'));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr'));
+    },
+    // Enregistre un enseignant, ou ajoute des niveaux à sa classe s'il existe déjà (jamais de doublon)
+    async registerTeacher({ genre, nom, prenom, niveaux }) {
+      const ref = fs.doc(db, 'teachers', kidKey(nom, prenom));
+      const ex = await fs.getDoc(ref);
+      if (!ex.exists()) {
+        const t = { genre, nom, prenom, niveaux, createdBy: uid(), createdAt: Date.now() };
+        await fs.setDoc(ref, t);
+        return { id: ref.id, ...t };
       }
-      const gref = fs.doc(fs.collection(db, 'classGroups'));
-      await fs.setDoc(gref, { niveau, enseignant, ecole, annee, code, createdBy: uid(), createdAt: Date.now() });
-      await fs.setDoc(fs.doc(db, 'classCodes', code), { groupId: gref.id, createdBy: uid(), niveau });
-      await fs.setDoc(gdoc(gref.id, 'members', uid()), { code, joinedAt: Date.now(), label, childKey, role: 'admin' });
-      await this.ensureKid(gref.id);
-      return { groupId: gref.id, code, niveau, enseignant, ecole, annee, pending: false };
+      const old = ex.data();
+      const union = [...new Set([...(old.niveaux || []), ...niveaux])];
+      if (union.length !== (old.niveaux || []).length) await fs.updateDoc(ref, { niveaux: union });
+      return { id: ref.id, ...old, niveaux: union };
+    },
+
+    async createGroup({ niveau, teacher, annee, label, childKey }) {
+      const enseignant = `${teacher.genre} ${teacher.nom}`;
+      // Une seule classe par enseignant, niveau et année : on évite deux groupes pour la même classe
+      const classKey = `${annee}_${niveau}_${teacher.id}`;
+      const kref = fs.doc(db, 'classKeys', classKey);
+      if ((await fs.getDoc(kref)).exists()) {
+        const e = new Error('Un groupe existe déjà pour cette classe. Demandez son code à un parent de la classe, puis utilisez « Rejoindre avec un code ».');
+        e.code = 'class-exists'; throw e;
+      }
+      await fs.setDoc(kref, { createdBy: uid(), niveau, teacherId: teacher.id });
+      try {
+        let code = newCode();
+        for (let i = 0; i < 5; i++) {
+          const ex = await fs.getDoc(fs.doc(db, 'classCodes', code));
+          if (!ex.exists()) break;
+          code = newCode();
+        }
+        const gref = fs.doc(fs.collection(db, 'classGroups'));
+        await fs.setDoc(gref, { niveau, enseignant, teacherId: teacher.id, annee, code, createdBy: uid(), createdAt: Date.now() });
+        await fs.setDoc(fs.doc(db, 'classCodes', code), { groupId: gref.id, createdBy: uid(), niveau });
+        await fs.setDoc(gdoc(gref.id, 'members', uid()), { code, joinedAt: Date.now(), label, childKey, role: 'admin' });
+        await this.ensureKid(gref.id);
+        return { groupId: gref.id, code, niveau, enseignant, annee, pending: false };
+      } catch (e) {
+        try { await fs.deleteDoc(kref); } catch { /* sans gravité */ }
+        throw e;
+      }
     },
     // Retrouve un groupe à partir de son code (sans y entrer)
     async findGroup(codeRaw) {
@@ -168,7 +202,7 @@ async function firebaseBackend(cfg) {
       await this.ensureKid(gid);
       const g = await fs.getDoc(gdoc(gid));
       const d = g.data();
-      return { groupId: gid, code: d.code, niveau: d.niveau, enseignant: d.enseignant, ecole: d.ecole, annee: d.annee, pending: false };
+      return { groupId: gid, code: d.code, niveau: d.niveau, enseignant: d.enseignant, annee: d.annee, pending: false };
     },
     // Le premier parent inscrit pour un enfant en devient le référent : c'est lui qui valide les demandes pour cet enfant
     async ensureKid(gid) {
@@ -251,10 +285,22 @@ function localBackend() {
     },
     async deleteChild(id) { const d = load(); d.children = (d.children || []).filter((c) => c.id !== id); save(d); },
 
-    async createGroup({ niveau, enseignant, ecole, annee, label, childKey }) {
+    async listTeachers() { return (load().teachers || []).sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr')); },
+    async registerTeacher({ genre, nom, prenom, niveaux }) {
+      const d = load(); d.teachers = d.teachers || [];
+      const id = kidKey(nom, prenom);
+      let t = d.teachers.find((x) => x.id === id);
+      if (!t) { t = { id, genre, nom, prenom, niveaux, createdAt: Date.now() }; d.teachers.push(t); }
+      else t.niveaux = [...new Set([...t.niveaux, ...niveaux])];
+      save(d); return t;
+    },
+    async createGroup({ niveau, teacher, annee, label, childKey }) {
       const d = load(); d.groups = d.groups || {};
+      if (Object.values(d.groups).some((x) => x.teacherId === teacher.id && x.niveau === niveau && x.annee === annee)) {
+        const e = new Error('Un groupe existe déjà pour cette classe. Demandez son code à un parent de la classe, puis utilisez « Rejoindre avec un code ».'); e.code = 'class-exists'; throw e;
+      }
       let code = newCode(); while (d.groups[code]) code = newCode();
-      const g = { groupId: rid(), code, niveau, enseignant, ecole, annee, pending: false,
+      const g = { groupId: rid(), code, niveau, enseignant: `${teacher.genre} ${teacher.nom}`, teacherId: teacher.id, annee, pending: false,
         members: [{ uid: 'local', label, childKey, joinedAt: Date.now(), role: 'admin' }] };
       d.groups[code] = g; save(d); return { ...g, members: undefined };
     },
