@@ -1,10 +1,10 @@
 // À REMPLIR avec la configuration de votre projet Firebase (voir MODE_EMPLOI.md).
 // Tant que apiKey commence par "COLLER", l'app fonctionne en mode test local (sans connexion).
 export const CFG = {
-  apiKey: 'COLLER_ICI',
-  authDomain: 'COLLER_ICI',
-  projectId: 'COLLER_ICI',
-  appId: 'COLLER_ICI',
+  apiKey: 'AIzaSyBSaCkI3omHbLOQ80vtM8zW3_wfNpErMqI',
+  authDomain: 'aide-scolaire-25e73.firebaseapp.com',
+  projectId: 'aide-scolaire-25e73',
+  appId: '1:513408499886:web:fd44ec3d9a02795c74ed3f',
 };
 
 export const configured = !!CFG.apiKey && !String(CFG.apiKey).startsWith('COLLER');
