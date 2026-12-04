@@ -6,13 +6,29 @@ service cloud.firestore {
     // Adresse mail vérifiée (toujours vrai avec Google ; mail de vérification pour les autres adresses)
     function verified() { return signedIn() && request.auth.token.email_verified == true; }
     function grp(gid) { return /databases/$(database)/documents/classGroups/$(gid); }
+    // Enseignant : adresse vérifiée terminant par @ac-orleans-tours.fr
+    function isTeacherMail() { return verified() && request.auth.token.email.lower().matches('.*@ac-orleans-tours[.]fr'); }
+    // Direction : adresses listées (séparées par des virgules, en minuscules) dans le document config/roles, modifiable sans toucher au code
+    function isDirectionMail() {
+      return isTeacherMail()
+        && request.auth.token.email.lower() in get(/databases/$(database)/documents/config/roles).data.direction.split(',');
+    }
     function isMember(gid) {
       return signedIn() && exists(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid));
     }
 
     // Données privées d'un parent : profil, enfants, historique de chaque enfant
     match /users/{uid} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+      allow read: if signedIn() && request.auth.uid == uid;
+      // Les rôles enseignant et direction ne s'obtiennent qu'avec l'adresse correspondante
+      allow write: if signedIn() && request.auth.uid == uid
+        && (request.resource.data.get('role', '') != 'enseignant' || isTeacherMail())
+        && (request.resource.data.get('role', '') != 'direction' || isDirectionMail());
+    }
+
+    match /config/{doc} {
+      allow get: if isDirectionMail();
+      allow list, write: if false;
     }
     match /users/{uid}/{document=**} {
       allow read, write: if signedIn() && request.auth.uid == uid;
@@ -33,12 +49,17 @@ service cloud.firestore {
         && request.resource.data.genre in ['Monsieur', 'Madame']
         && request.resource.data.nom is string && request.resource.data.nom.size() > 0 && request.resource.data.nom.size() <= 40
         && request.resource.data.prenom is string && request.resource.data.prenom.size() > 0 && request.resource.data.prenom.size() <= 40
-        && request.resource.data.niveaux is list && request.resource.data.niveaux.size() >= 1 && request.resource.data.niveaux.size() <= 5;
-      // On peut seulement ajouter des niveaux à la classe d'un enseignant déjà enregistré
+        && request.resource.data.niveaux is list && request.resource.data.niveaux.size() >= 1 && request.resource.data.niveaux.size() <= 5
+        && (!('teacherUid' in request.resource.data) || (isTeacherMail() && request.resource.data.teacherUid == request.auth.uid));
+      // On peut seulement ajouter des niveaux à la classe d'un enseignant déjà enregistré ;
+      // un enseignant (adresse @ac-orleans-tours.fr) peut en plus se lier à sa propre fiche
       allow update: if verified()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['niveaux'])
         && request.resource.data.niveaux.hasAll(resource.data.niveaux)
-        && request.resource.data.niveaux.size() <= 5;
+        && request.resource.data.niveaux.size() <= 5
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['niveaux'])
+            || (isTeacherMail() && !('teacherUid' in resource.data)
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['niveaux', 'teacherUid'])
+                && request.resource.data.teacherUid == request.auth.uid));
       allow delete: if false;
     }
 
@@ -62,7 +83,9 @@ service cloud.firestore {
         allow read: if signedIn() && request.auth.uid == uid;
         // Le créateur s'ajoute lui-même ; le premier parent d'un enfant entre directement ;
         // pour un enfant déjà inscrit, le parent référent accepte une demande en attente
-        allow create: if verified() && request.resource.data.code == get(grp(gid)).data.code && (
+        allow create: if (isTeacherMail() && request.auth.uid == uid && request.resource.data.role == 'teacher'
+            && get(/databases/$(database)/documents/teachers/$(get(grp(gid)).data.teacherId)).data.teacherUid == request.auth.uid)
+          || verified() && request.resource.data.code == get(grp(gid)).data.code && (
           (request.auth.uid == uid && get(grp(gid)).data.createdBy == uid)
           || (request.auth.uid == uid && request.resource.data.role == 'member'
               && request.resource.data.childKey is string

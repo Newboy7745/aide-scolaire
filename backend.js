@@ -119,18 +119,37 @@ async function firebaseBackend(cfg) {
       return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr'));
     },
     // Enregistre un enseignant, ou ajoute des niveaux à sa classe s'il existe déjà (jamais de doublon)
-    async registerTeacher({ genre, nom, prenom, niveaux }) {
+    async registerTeacher({ genre, nom, prenom, niveaux, mine }) {
       const ref = fs.doc(db, 'teachers', kidKey(nom, prenom));
       const ex = await fs.getDoc(ref);
       if (!ex.exists()) {
-        const t = { genre, nom, prenom, niveaux, createdBy: uid(), createdAt: Date.now() };
+        const t = { genre, nom, prenom, niveaux, createdBy: uid(), createdAt: Date.now(), ...(mine ? { teacherUid: uid() } : {}) };
         await fs.setDoc(ref, t);
         return { id: ref.id, ...t };
       }
       const old = ex.data();
       const union = [...new Set([...(old.niveaux || []), ...niveaux])];
-      if (union.length !== (old.niveaux || []).length) await fs.updateDoc(ref, { niveaux: union });
-      return { id: ref.id, ...old, niveaux: union };
+      const patch = {};
+      if (union.length !== (old.niveaux || []).length) patch.niveaux = union;
+      if (mine && !old.teacherUid) patch.teacherUid = uid();
+      if (Object.keys(patch).length) await fs.updateDoc(ref, patch);
+      return { id: ref.id, ...old, ...patch, niveaux: union };
+    },
+    // Rôle direction : reconnu par les règles Firestore (liste d'adresses dans config/roles), rien d'écrit dans le code
+    async isDirection() {
+      try { await fs.getDoc(fs.doc(db, 'config', 'roles')); return true; } catch { return false; }
+    },
+    // L'enseignant ouvre (ou rejoint) le groupe de sa classe pour un niveau
+    async openTeacherGroup({ teacher, niveau, annee, label }) {
+      const ck = await fs.getDoc(fs.doc(db, 'classKeys', `${annee}_${niveau}_${teacher.id}`));
+      if (ck.exists()) {
+        const gid = ck.data().groupId;
+        if (!gid) { const e = new Error('Un groupe existe déjà pour cette classe : demandez son code à un parent.'); e.code = 'class-exists'; throw e; }
+        const mine = await fs.getDoc(gdoc(gid, 'members', uid()));
+        if (!mine.exists()) await fs.setDoc(gdoc(gid, 'members', uid()), { joinedAt: Date.now(), label, childKey: '', role: 'teacher' });
+        return this.checkJoin(gid);
+      }
+      return this.createGroup({ niveau, teacher, annee, label, childKey: '' });
     },
 
     async createGroup({ niveau, teacher, annee, label, childKey }) {
@@ -142,7 +161,8 @@ async function firebaseBackend(cfg) {
         const e = new Error('Un groupe existe déjà pour cette classe. Demandez son code à un parent de la classe, puis utilisez « Rejoindre avec un code ».');
         e.code = 'class-exists'; throw e;
       }
-      await fs.setDoc(kref, { createdBy: uid(), niveau, teacherId: teacher.id });
+      const gref = fs.doc(fs.collection(db, 'classGroups'));
+      await fs.setDoc(kref, { createdBy: uid(), niveau, teacherId: teacher.id, groupId: gref.id });
       try {
         let code = newCode();
         for (let i = 0; i < 5; i++) {
@@ -150,7 +170,6 @@ async function firebaseBackend(cfg) {
           if (!ex.exists()) break;
           code = newCode();
         }
-        const gref = fs.doc(fs.collection(db, 'classGroups'));
         await fs.setDoc(gref, { niveau, enseignant, teacherId: teacher.id, annee, code, createdBy: uid(), createdAt: Date.now() });
         await fs.setDoc(fs.doc(db, 'classCodes', code), { groupId: gref.id, createdBy: uid(), niveau });
         await fs.setDoc(gdoc(gref.id, 'members', uid()), { code, joinedAt: Date.now(), label, childKey, role: 'admin' });
@@ -274,7 +293,7 @@ function localBackend() {
   const save = (d) => localStorage.setItem(KEY, JSON.stringify(d));
   let cb = () => {};
   const rid = () => Math.random().toString(36).slice(2, 12);
-  const me = { uid: 'local', email: '', name: 'Mode test', verified: true };
+  const me = { uid: 'local', email: (load().sim === 'enseignant' ? 'test.enseignant@ac-orleans-tours.fr' : load().sim === 'direction' ? 'test.direction@ac-orleans-tours.fr' : ''), name: 'Mode test', verified: true };
 
   return {
     mode: 'local',
@@ -300,6 +319,15 @@ function localBackend() {
     },
     async deleteChild(id) { const d = load(); d.children = (d.children || []).filter((c) => c.id !== id); save(d); },
 
+    async isDirection() { return load().sim === 'direction'; },
+    async openTeacherGroup({ teacher, niveau, annee, label }) {
+      const d = load(); d.groups = d.groups || {};
+      let g = Object.values(d.groups).find((x) => x.teacherId === teacher.id && x.niveau === niveau && x.annee === annee);
+      if (!g) return this.createGroup({ niveau, teacher, annee, label, childKey: '' });
+      return { ...g, members: undefined };
+    },
+    setSim(v) { const d = load(); d.sim = v; d.profile = {}; save(d); },
+    getSim() { return load().sim || 'parent'; },
     async listFeed() { return []; },
     async postFeed() {},
     async listNotifs() { return (load().notifs || []).sort((a, b) => b.createdAt - a.createdAt); },

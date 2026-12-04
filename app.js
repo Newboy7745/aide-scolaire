@@ -1,4 +1,4 @@
-import { CFG, configured, SHARE_URL, shareConfigured } from './firebase-config.js';
+import { CFG, configured, SHARE_URL, shareConfigured, TEACHER_DOMAIN, ADMIN_HASHES } from './firebase-config.js';
 import { NIVEAUX, SUBJECTS, AVATARS, anneeScolaire, niveauSuivant, domainesPour } from './data.js';
 import { createBackend, kidKey } from './backend.js';
 
@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const S = {
   ready: false, user: null, profile: null, children: [], activeId: null,
   tab: 'home', subject: null, modal: null, error: '', errorFor: '', notice: '', busy: false,
-  join: null, teachers: null, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
+  join: null, teachers: null, testMode: false, isAdmin: false, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
 };
 let B, FB, LB;
 let deferredPrompt = null;
@@ -30,7 +30,13 @@ const curYear = anneeScolaire();
 const fmt = (ts) => new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // « Papa », « Maman » ou ce que le parent a précisé
-const roleLabel = (p) => (p?.role === 'papa' ? 'Papa' : p?.role === 'maman' ? 'Maman'
+const isTeacherMail = () => !!S.user?.email && S.user.email.toLowerCase().endsWith(TEACHER_DOMAIN);
+const isStaff = () => S.profile?.role === 'enseignant' || S.profile?.role === 'direction';
+async function sha256(t) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+const roleLabel = (p) => (p?.role === 'enseignant' ? 'Enseignant(e)' : p?.role === 'direction' ? 'Direction' : p?.role === 'papa' ? 'Papa' : p?.role === 'maman' ? 'Maman'
   : (p?.roleAutre ? p.roleAutre.charAt(0).toUpperCase() + p.roleAutre.slice(1) : 'Parent'));
 // Envoi du mail de confirmation : on garde l'heure du dernier envoi et l'erreur éventuelle, pour ne rien affirmer à tort
 const vKey = () => 'mc_vsent_' + (S.user?.uid || '');
@@ -102,15 +108,23 @@ async function boot() {
     try { FB = await createBackend(CFG, true); } catch { FB = null; S.fbDown = true; }
   }
   localStorage.removeItem('mc_mode');
-  B = FB || LB;
+  S.testMode = localStorage.getItem('mc_test') === '1';
+  B = S.testMode ? LB : (FB || LB);
+  if (S.testMode) await LB.loginLocal();
   const handler = (which) => async (user) => {
     if (B !== which) return;
     S.user = user;
+    S.isAdmin = false;
     if (user) {
       try {
         S.profile = await B.getProfile();
         S.children = await B.listChildren();
       } catch (e) { toast('Lecture impossible : ' + frError(e)); S.children = []; S.profile = S.profile || {}; }
+      try { S.isAdmin = !S.testMode && !!user.email && ADMIN_HASHES.includes(await sha256(user.email.toLowerCase())); } catch { /* sans gravité */ }
+      // Compte direction : reconnu côté serveur (liste d'adresses dans la base), jamais dans le code
+      if (!S.profile?.role && isTeacherMail() && user.verified) {
+        try { if (await B.isDirection()) { await B.saveProfile({ role: 'direction' }); S.profile = { ...S.profile, role: 'direction' }; } } catch { /* sans gravité */ }
+      }
       const saved = localStorage.getItem('mc_active');
       S.activeId = S.children.find((c) => c.id === saved)?.id || S.children[0]?.id || null;
     } else { S.children = []; S.profile = null; S.activeId = null; S.groups = {}; }
@@ -125,6 +139,7 @@ function render() {
   if (!S.ready) return;
   if (!S.user) { $app.innerHTML = loginView(); return; }
   if (!S.profile?.role) { $app.innerHTML = roleView(); return; }
+  if (isStaff()) { $app.innerHTML = S.profile.role === 'enseignant' && !S.profile.teacher ? teacherSetupView() : staffShell(); return; }
   if (!S.children.length) { $app.innerHTML = welcomeView(); return; }
   $app.innerHTML = shellView();
 }
@@ -143,6 +158,83 @@ function shareButton() {
 }
 
 /* ---------- connexion ---------- */
+/* ---------- mode enseignant et direction ---------- */
+function testBanner() {
+  return S.testMode ? `<div class="banner"><b>🧪 Mode test</b><p>Rien n'est enregistré en ligne : tout reste sur cet appareil.</p>
+    <button class="btn small ghost" data-a="testOff">Quitter le mode test</button></div>` : '';
+}
+function testSection() {
+  if (S.testMode) {
+    const sim = LB.getSim();
+    return `<div class="section-title">Mode test</div><div class="card"><label for="sim">Simuler un compte</label>
+      <select id="sim"><option value="parent" ${sim === 'parent' ? 'selected' : ''}>Parent</option><option value="enseignant" ${sim === 'enseignant' ? 'selected' : ''}>Enseignant(e)</option><option value="direction" ${sim === 'direction' ? 'selected' : ''}>Direction</option></select>
+      <button class="btn" data-a="simSet">Appliquer</button>
+      <button class="btn danger" data-a="testOff">Quitter le mode test</button></div>`;
+  }
+  return S.isAdmin ? `<div class="section-title">Administrateur</div><div class="card"><p class="muted">Le mode test est un espace d'essai sur cet appareil : rien n'est enregistré en ligne.</p>
+    <button class="btn" data-a="testOn">🧪 Ouvrir le mode test</button></div>` : '';
+}
+
+function teacherSetupView() {
+  return `<div class="login"><img class="brand-logo" src="icon-v2-192.png" alt="" width="96" height="96">
+    <h1 class="plain">Votre classe</h1><p class="tag">Mode enseignant : sans enfant, pour votre classe.</p>
+    ${needsVerify() ? verifyBanner() : ''}
+    <form class="card" data-form="teacherSetup">
+      <label for="t-genre">Genre</label>
+      <select id="t-genre"><option value="">–</option><option>Monsieur</option><option>Madame</option></select>
+      <label for="t-nom">Nom de famille</label><input id="t-nom" maxlength="40" autocomplete="off">
+      <label for="t-prenom">Prénom</label><input id="t-prenom" maxlength="40" autocomplete="off">
+      <label>Niveaux présents dans votre classe</label>
+      <div class="lvls">${NIVEAUX.map((n) => `<label><input type="checkbox" value="${n}"><span>${n}</span></label>`).join('')}</div>
+      <p class="err" id="ts-err" hidden></p>
+      <button class="btn" type="submit">Enregistrer ma classe</button></form>
+    <button class="link" data-a="logout">Se déconnecter</button></div>`;
+}
+
+function staffShell() {
+  const dir = S.profile.role === 'direction';
+  const tabs = dir ? [['ecole', '🏫', 'École'], ['profil', '⚙️', 'Profil']] : [['classe', '👥', 'Ma classe'], ['profil', '⚙️', 'Profil']];
+  const tab = tabs.some((t) => t[0] === S.tab) ? S.tab : tabs[0][0];
+  const t = S.profile.teacher;
+  const head = tab === 'profil' ? `<h1>Profil</h1><p class="sub">${esc(S.profile.prenom || S.user.email || '')}</p>`
+    : dir ? '<h1>École</h1><p class="sub">Compte direction</p>' : `<h1>Ma classe</h1><p class="sub">${esc(teacherName(t))} · ${esc(t.niveaux.join(', '))}</p>`;
+  const body = tab === 'profil' ? staffProfileView() : dir ? directionView() : teacherClasseView();
+  const nav = tabs.map(([id, ic, lb]) => `<button class="${tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span>${lb}</button>`).join('');
+  return `<header class="top">${head}</header><main class="main">${testBanner()}${needsVerify() ? verifyBanner() : ''}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
+}
+
+function teacherClasseView() {
+  const t = S.profile.teacher;
+  return `${t.niveaux.map((n) => {
+    const g = S.profile.teacherGroups?.[`${curYear}_${n}`];
+    return g ? `<div class="card"><h3>Groupe ${esc(n)}</h3><div class="code">${esc(g.code)}</div>
+        <p class="hint">Donnez ce code aux parents de la classe de ${esc(n)}. Ils entreront dans le groupe de votre classe.</p>
+        <button class="btn" data-a="teacherShare" data-n="${esc(n)}">📤 Envoyer le code</button></div>`
+      : `<div class="card"><h3>Groupe ${esc(n)}</h3><p class="muted">Pas encore ouvert pour l'année ${esc(curYear)}.</p>
+        <button class="btn" data-a="teacherOpen" data-n="${esc(n)}" ${needsVerify() ? 'disabled' : ''}>Ouvrir le groupe ${esc(n)}</button></div>`;
+  }).join('')}
+    <div class="card soft"><b>Contenus de la classe</b><p class="muted">Vous pourrez ajouter ici des leçons et des exercices pour votre classe, avec les prochaines étapes.</p></div>`;
+}
+
+function directionView() {
+  if (S.teachers === null) loadTeachers();
+  const list = Array.isArray(S.teachers) ? S.teachers : [];
+  return `<div class="card soft"><b>Compte direction</b><p class="muted">Reconnu pour ${esc(S.user.email)}. Les outils de direction (vue d'ensemble des classes, contenus de l'école) arriveront avec les prochaines étapes.</p></div>
+    <div class="section-title">Enseignants enregistrés</div>
+    ${list.length ? list.map((t) => `<div class="card row"><div class="grow"><b>${esc(teacherName(t))} · ${esc(t.prenom)}</b>
+      <p class="muted">${esc((t.niveaux || []).join(', '))}${t.teacherUid ? ' · compte enseignant lié' : ''}</p></div></div>`).join('')
+    : `<div class="card"><p class="muted">${Array.isArray(S.teachers) ? 'Aucun enseignant enregistré pour le moment.' : 'Chargement…'}</p></div>`}`;
+}
+
+function staffProfileView() {
+  return `<div class="section-title" style="margin-top:4px">Moi</div>
+    <div class="card row"><div class="grow"><b>${esc(roleLabel(S.profile))}</b><p class="muted">${esc(S.user.email || '')}</p></div></div>
+    ${testSection()}
+    <div class="section-title">Application</div>${installButton()}${shareButton()}
+    <div class="section-title">Compte</div>
+    <div class="card"><button class="btn ghost" data-a="logout">Se déconnecter</button></div>`;
+}
+
 function loginView() {
   const local = !configured;
   return `<div class="login">
@@ -169,6 +261,7 @@ function mailForm() {
   return `<form class="card" data-form="mail" style="margin-top:10px">
     <label for="m-email">Adresse mail</label>
     <input id="m-email" type="email" autocomplete="email" inputmode="email" required value="${esc(S.mailEmail)}" placeholder="Votre adresse mail">
+    <p class="hint">🏫 <b>Enseignants</b> : le mode enseignant est réservé aux adresses se terminant par <b>${esc(TEACHER_DOMAIN)}</b>.</p>
     <p class="hint">🔑 <b>La première fois</b>, vous créez ici un mot de passe. Ce même mot de passe sera utilisé à chaque connexion, sur tous vos appareils. Ce n'est pas celui de votre messagerie.</p>
     <label for="m-pw">Mot de passe</label>
     <input id="m-pw" type="password" autocomplete="current-password" minlength="6" required placeholder="6 caractères minimum" value="${esc(S.mailPw || '')}">
@@ -186,13 +279,14 @@ function mailForm() {
 function roleForm(p, modal = false) {
   const r = p?.role || '';
   return `<form class="card" data-form="role">
-    <div class="roles">${[['papa', '👨', 'Papa'], ['maman', '👩', 'Maman'], ['autre', '🧑', 'Autre']].map(([v, e, l]) =>
+    <div class="roles" style="grid-template-columns:repeat(${isTeacherMail() && S.user.verified ? 2 : 3},1fr)">${[['papa', '👨', 'Papa'], ['maman', '👩', 'Maman'], ['autre', '🧑', 'Autre'], ...(isTeacherMail() && S.user.verified ? [['enseignant', '🏫', 'Enseignant(e)']] : [])].map(([v, e, l]) =>
       `<label class="role"><input type="radio" name="role" value="${v}" ${r === v ? 'checked' : ''} required><span>${e}<b>${l}</b></span></label>`).join('')}</div>
     <label for="r-autre">Si « Autre » : précisez (grand-parent, tuteur…)</label>
     <input id="r-autre" maxlength="20" value="${esc(p?.roleAutre || '')}">
     <label for="r-prenom">Votre prénom (facultatif)</label>
     <input id="r-prenom" maxlength="30" autocomplete="off" value="${esc(p?.prenom || '')}">
     <p class="hint">Votre prénom s'affiche en haut de votre profil, à la place de l'adresse mail. Les autres parents ne le voient jamais.</p>
+    ${isTeacherMail() ? '<p class="hint">🏫 Votre adresse permet le mode enseignant : sans enfant, pour ajouter du contenu à votre classe.</p>' : ''}
     <p class="hint">Papa, Maman ou Autre : cette mention n'est montrée qu'au premier parent inscrit pour le même enfant, avec le prénom de l'enfant et les 3 premières lettres de son nom. Jamais ailleurs.</p>
     ${S.error && S.errorFor === 'role' ? `<p class="err">${esc(S.error)}</p>` : ''}
     <button class="btn" type="submit">${modal ? 'Enregistrer' : 'Continuer'}</button>
@@ -204,6 +298,7 @@ function roleView() {
     <img class="brand-logo" src="icon-v2-192.png" alt="" width="96" height="96">
     <h1 class="plain">Bienvenue !</h1>
     <p class="tag">Pour commencer : qui êtes-vous pour l'enfant ?</p>
+    ${isTeacherMail() && needsVerify() ? verifyBanner() : ''}
     ${roleForm(S.profile)}
     <button class="link" data-a="logout">Se déconnecter</button>
   </div>`;
@@ -267,7 +362,7 @@ function shellView() {
     .map(([id, ic, lb]) => `<button class="${S.tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span><span class="bell" ${badgeCounts().by[id] ? '' : 'hidden'}>🔔</span>${lb}</button>`).join('');
   const tot = badgeCounts().total;
   return `<header class="top"><button class="bellbtn" data-a="notifs" aria-label="Notifications">🔔<span class="badge" ${tot ? '' : 'hidden'}>${tot}</span></button>${head}${S.tab === 'profil' ? '' : chips}</header>
-    <main class="main">${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
+    <main class="main">${testBanner()}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
 }
 
 function yearBanner(c) {
@@ -469,6 +564,7 @@ function profilView() {
       <p class="hint" style="margin-top:2px">${(c.historique || []).map((h) => `${esc(h.annee)} : ${esc(h.niveau)}`).join(' → ')}</p></div>
       <button class="btn small soft" data-a="editChild" data-id="${c.id}">Modifier</button></div>`).join('')}
     <button class="btn" data-a="addChild">＋ Ajouter un enfant</button>
+    ${testSection()}
     <div class="section-title">Application</div>
     ${installButton()}${shareButton()}
     <div class="section-title">Compte</div>
@@ -560,6 +656,20 @@ const actions = {
   addChild() { setError(''); S.modal = { type: 'child' }; render(); },
   editChild(t) { setError(''); S.modal = { type: 'child', id: t.dataset.id }; render(); },
   editRole() { setError(''); S.modal = { type: 'role' }; render(); },
+  testOn() { localStorage.setItem('mc_test', '1'); location.reload(); },
+  testOff() { localStorage.removeItem('mc_test'); location.reload(); },
+  simSet() { LB.setSim(document.getElementById('sim').value); location.reload(); },
+  async teacherOpen(t) {
+    const tc = S.profile.teacher; const n = t.dataset.n;
+    const g = await B.openTeacherGroup({ teacher: tc, niveau: n, annee: curYear, label: `${teacherName(tc)} (enseignant)` });
+    const teacherGroups = { ...(S.profile.teacherGroups || {}), [`${curYear}_${n}`]: { groupId: g.groupId, code: g.code } };
+    await B.saveProfile({ teacherGroups }); S.profile = { ...S.profile, teacherGroups }; render(); toast(`Groupe ${n} ouvert ✅`);
+  },
+  async teacherShare(t) {
+    const g = S.profile.teacherGroups?.[`${curYear}_${t.dataset.n}`]; if (!g) return;
+    const text = `Rejoignez la classe de ${teacherName(S.profile.teacher)} (${t.dataset.n}) dans l'application Aide scolaire - École des Sablons avec le code : ${g.code}`;
+    await shareOrCopy({ title: 'Aide scolaire - École des Sablons', text }, text);
+  },
   async notifs() {
     const before = seenAt();
     S.modal = { type: 'notifs', seenBefore: before }; render();
@@ -693,6 +803,7 @@ $app.addEventListener('submit', async (e) => {
       const role = f.querySelector('input[name=role]:checked')?.value;
       const roleAutre = f.querySelector('#r-autre').value.trim();
       if (!role) return;
+      if (role === 'enseignant' && !(isTeacherMail() && S.user.verified)) return;
       if (role === 'autre' && !roleAutre) { setError('Précisez votre lien avec l\'enfant (grand-parent, tuteur…).', 'role'); render(); return; }
       const p = { role, roleAutre: role === 'autre' ? roleAutre : '', prenom: fmtPrenom(f.querySelector('#r-prenom').value) };
       await B.saveProfile(p); S.profile = { ...S.profile, ...p };
@@ -745,6 +856,21 @@ $app.addEventListener('submit', async (e) => {
         } else teacher = S.teachers.find((t) => t.id === sel);
         const g = await B.createGroup({ niveau: c.niveau, teacher, annee: curYear, label: labelFor(c), childKey: childKeyOf(c) });
         await saveChild({ ...c, classe: g }); setError(''); render(); toast('Groupe créé ✅');
+      } catch (err) { fail(frError(err)); }
+    } else if (kind === 'teacherSetup') {
+      const fail = (m) => { const e = f.querySelector('#ts-err'); e.textContent = m; e.hidden = false; };
+      const genre = f.querySelector('#t-genre').value;
+      const nom = fmtPrenom(f.querySelector('#t-nom').value);
+      const prenom = fmtPrenom(f.querySelector('#t-prenom').value);
+      const niveaux = [...f.querySelectorAll('.lvls input:checked')].map((i) => i.value);
+      if (!['Monsieur', 'Madame'].includes(genre)) return fail('Choisissez Monsieur ou Madame.');
+      if (!nom) return fail('Écrivez votre nom de famille.');
+      if (!prenom) return fail('Écrivez votre prénom.');
+      if (!niveaux.length) return fail('Cochez au moins un niveau.');
+      try {
+        const t = await B.registerTeacher({ genre, nom, prenom, niveaux, mine: true });
+        const teacher = { id: t.id, genre, nom, prenom, niveaux: t.niveaux };
+        await B.saveProfile({ teacher }); S.profile = { ...S.profile, teacher }; S.tab = 'classe'; render();
       } catch (err) { fail(frError(err)); }
     } else if (kind === 'joinClass') {
       const c = active();

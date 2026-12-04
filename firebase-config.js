@@ -13,3 +13,8 @@ export const configured = !!CFG.apiKey && !String(CFG.apiKey).startsWith('COLLER
 // pour que ni GitHub ni votre pseudo n'apparaissent. À créer vous-même sur tinyurl.com.
 export const SHARE_URL = 'https://tinyurl.com/aide-sablons';
 export const shareConfigured = /^https?:\/\//.test(SHARE_URL);
+
+// Enseignants : le mode enseignant est réservé aux adresses de ce domaine (vérifié aussi dans les règles Firestore)
+export const TEACHER_DOMAIN = '@ac-orleans-tours.fr';
+// Mode test administrateur : empreinte (SHA-256) de l'adresse autorisée. Aucun mot de passe n'est jamais stocké ici.
+export const ADMIN_HASHES = ['1d79cc4e93bccfa4cfd5f1416defe3fa983650038d5141f094007b9d6de4c8df'];
