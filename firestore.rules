@@ -87,12 +87,12 @@ service cloud.firestore {
     // Groupes de classe : visibles uniquement par leurs membres
     match /classGroups/{gid} {
       allow create: if verified() && request.resource.data.createdBy == request.auth.uid;
-      allow read: if isMember(gid);
+      allow read: if isMember(gid) || isDirectionMail();
       allow update, delete: if false;
 
       match /members/{uid} {
-        // Un parent ne lit que sa propre fiche : aucune liste d'enfants ni de parents. Seul(e) l'enseignant(e) du groupe voit la liste de ses élèves.
-        allow read: if signedIn() && (request.auth.uid == uid || isGroupTeacher(gid));
+        // Un parent ne lit que sa propre fiche : aucune liste d'enfants ni de parents. Seuls l'enseignant(e) du groupe et la direction voient la liste des élèves.
+        allow read: if signedIn() && (request.auth.uid == uid || isGroupTeacher(gid) || isDirectionMail());
         // Le créateur s'ajoute lui-même ; le premier parent d'un enfant entre directement ;
         // pour un enfant déjà inscrit, le parent référent accepte une demande en attente
         allow create: if (isTeacherMail() && request.auth.uid == uid && request.resource.data.role == 'teacher'
@@ -110,7 +110,10 @@ service cloud.firestore {
         );
         // On peut quitter le groupe ; le créateur peut retirer un membre
         allow delete: if signedIn() && (request.auth.uid == uid || get(grp(gid)).data.createdBy == request.auth.uid);
-        allow update: if false;
+        // Un parent peut compléter le nom de famille complet de son enfant sur sa propre fiche (rien d'autre)
+        allow update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName'])
+          && request.resource.data.fullName is string && request.resource.data.fullName.size() <= 40;
       }
 
       // Demandes en attente : visibles uniquement du demandeur et du premier parent inscrit pour cet enfant

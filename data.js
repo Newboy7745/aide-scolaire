@@ -10,6 +10,13 @@ export function anneeScolaire(d = new Date()) {
   return `${debut}-${debut + 1}`;
 }
 
+// Première année scolaire de l'application ; les années passées restent consultables
+export const FIRST_YEAR = '2026-2027';
+export function anneesDisponibles(cur = anneeScolaire()) {
+  const out = []; for (let y = Number(FIRST_YEAR.slice(0, 4)); y <= Number(cur.slice(0, 4)); y++) out.push(`${y}-${y + 1}`);
+  return out.reverse();
+}
+
 export function niveauSuivant(niveau) {
   const i = NIVEAUX.indexOf(niveau);
   return i >= 0 && i < NIVEAUX.length - 1 ? NIVEAUX[i + 1] : null;
@@ -76,7 +83,10 @@ export const SUBJECTS = [
   },
 ];
 
+// Matières par ordre alphabétique
+SUBJECTS.sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+
 export function domainesPour(subject, niveau) {
   const i = Math.max(0, NIVEAUX.indexOf(niveau));
-  return subject.domaines.filter((d) => d.niveauMin <= i);
+  return subject.domaines.filter((d) => d.niveauMin <= i).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
 }

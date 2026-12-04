@@ -2,7 +2,7 @@ import { CFG, configured, SHARE_URL, shareConfigured, TEACHER_DOMAIN, ADMIN_HASH
 import { readFiles, textToHtml } from './import.js';
 import { makeSerie, checkAnswer, seriesPour } from './exercises.js';
 import { listDocs, putDoc, getDoc, delDoc, describeFile } from './docs.js';
-import { NIVEAUX, SUBJECTS, AVATARS, anneeScolaire, niveauSuivant, domainesPour } from './data.js';
+import { NIVEAUX, SUBJECTS, AVATARS, anneeScolaire, anneesDisponibles, niveauSuivant, domainesPour } from './data.js';
 import { createBackend, kidKey } from './backend.js';
 
 const $app = document.getElementById('app');
@@ -12,7 +12,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const S = {
   ready: false, user: null, profile: null, children: [], activeId: null,
   tab: 'home', subject: null, modal: null, error: '', errorFor: '', notice: '', busy: false,
-  join: null, teachers: null, docs: null, play: null, contents: {}, testMode: false, isAdmin: false, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
+  join: null, teachers: null, docs: null, play: null, contents: {}, rosters: {}, dirGroups: null, yearOk: false, testMode: false, isAdmin: false, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
 };
 let B, FB, LB;
 let deferredPrompt = null;
@@ -28,8 +28,17 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => $toast.classList.remove('show'), 4200);
 }
 
-const active = () => S.children.find((c) => c.id === S.activeId) || S.children[0] || null;
+const sortKids = (l) => [...l].sort((a, b) => NIVEAUX.indexOf(a.niveau) - NIVEAUX.indexOf(b.niveau) || String(a.prenom).localeCompare(String(b.prenom), 'fr', { sensitivity: 'base' }));
+// Année scolaire choisie : l'année en cours se modifie, les années passées sont en lecture seule
+const ro = () => S.year !== curYear;
+// Enfants tels qu'ils étaient (niveau, classe) dans l'année choisie, triés par niveau puis par prénom
+function kidsFor() {
+  if (!ro()) return S.children;
+  return sortKids(S.children.map((c) => { const h = (c.historique || []).find((x) => x.annee === S.year); return h ? { ...c, niveau: h.niveau, classe: h.classe || null, anneeScolaire: S.year, _ro: true } : null; }).filter(Boolean));
+}
+const active = () => { const L = kidsFor(); return L.find((c) => c.id === S.activeId) || L[0] || null; };
 const curYear = anneeScolaire();
+{ const y = localStorage.getItem('mc_year'); S.year = anneesDisponibles().includes(y) ? y : curYear; }
 const fmt = (ts) => new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // « Papa », « Maman » ou ce que le parent a précisé
@@ -96,6 +105,8 @@ async function refreshAlerts() {
   paintBadges();
 }
 const fmtPrenom = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+const fmtNom = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+const plain = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/gi, '').toLowerCase();
 const fmtInit = (x) => { x = String(x || '').trim(); return x ? x.charAt(0).toUpperCase() + x.slice(1).toLowerCase() : ''; };
 const childTag = (c) => `${c.prenom}${c.initiale ? ' ' + fmtInit(c.initiale) + '.' : ''}`;
 const childKeyOf = (c) => kidKey(c.prenom, c.initiale);
@@ -128,14 +139,14 @@ async function boot() {
     if (user) {
       try {
         S.profile = await B.getProfile();
-        S.children = await B.listChildren();
+        S.children = sortKids(await B.listChildren());
       } catch (e) { toast('Lecture impossible : ' + frError(e)); S.children = []; S.profile = S.profile || {}; }
       try { S.isAdmin = !S.testMode && !!user.email && user.verified && ADMIN_HASHES.includes(await sha256(user.email.toLowerCase())); } catch { /* sans gravité */ }
       // Compte direction : reconnu côté serveur (liste d'adresses dans la base), jamais dans le code
       await checkDirection();
       const saved = localStorage.getItem('mc_active');
       S.activeId = S.children.find((c) => c.id === saved)?.id || S.children[0]?.id || null;
-    } else { S.children = []; S.profile = null; S.activeId = null; S.groups = {}; }
+    } else { S.children = []; S.profile = null; S.activeId = null; S.groups = {}; S.yearOk = false; }
     S.ready = true; S.tab = 'home'; S.subject = null; S.modal = null; render(); refreshAlerts();
   };
   LB.onAuth(handler(LB));
@@ -145,9 +156,10 @@ async function boot() {
 /* ================================================================== rendu */
 function render() {
   if (!S.ready) return;
-  if (!S.user) { $app.innerHTML = loginView(); return; }
+  if (!S.user) { $app.innerHTML = S.yearOk ? loginView() : yearView(); return; }
   if (!S.profile?.role) { $app.innerHTML = roleView(); return; }
   if (isStaff()) { $app.innerHTML = S.profile.role === 'enseignant' && !S.profile.teacher ? teacherSetupView() : staffShell(); return; }
+  if (ro() && !kidsFor().length) { $app.innerHTML = roEmptyView(); return; }
   if (!S.children.length) { $app.innerHTML = welcomeView(); return; }
   if (S.play) { $app.innerHTML = playView() + modalView(); document.getElementById('pa')?.focus(); return; }
   $app.innerHTML = shellView();
@@ -223,10 +235,10 @@ function staffShell() {
     : `<h1>Ma classe</h1><p class="sub">${esc(teacherName(t))} · ${esc(t.niveaux.join(', '))}</p>`;
   const body = tab === 'profil' ? staffProfileView() : dir ? directionView() : tab === 'matieres' ? teacherMatieres() : tab === 'devoirs' ? teacherDevoirs() : teacherClasseView();
   const nav = tabs.map(([id, ic, lb]) => `<button class="${tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span>${lb}</button>`).join('');
-  return `<header class="top">${headBtns()}${head}</header><main class="main">${testBanner()}${needsVerify() ? verifyBanner() : ''}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
+  return `<header class="top">${headBtns()}${head}</header><main class="main">${testBanner()}${roBanner()}${needsVerify() ? verifyBanner() : ''}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
 }
 
-const teacherGroupList = () => Object.entries(S.profile?.teacherGroups || {}).filter(([k]) => k.startsWith(curYear + '_'))
+const teacherGroupList = () => Object.entries(S.profile?.teacherGroups || {}).filter(([k]) => k.startsWith(S.year + '_'))
   .map(([k, g]) => ({ gid: g.groupId, niveau: k.split('_')[1], code: g.code })).sort((a, b) => NIVEAUX.indexOf(a.niveau) - NIVEAUX.indexOf(b.niveau));
 
 async function loadRoster(gid) {
@@ -239,9 +251,9 @@ async function loadRoster(gid) {
 function rosterBlock(g) {
   if (!S.rosters || S.rosters[g.gid] === undefined) loadRoster(g.gid);
   const list = S.rosters && Array.isArray(S.rosters[g.gid]) ? S.rosters[g.gid] : null;
-  return `<details class="card"><summary><b>Élèves de ${esc(g.niveau)}${list ? ' (' + list.length + ')' : ''}</b></summary>
+  return `<details class="card"><summary><b>${esc(g.title || 'Élèves de ' + g.niveau)}${list ? ' (' + list.length + ')' : ''}</b></summary>
     ${list ? (list.length ? `<ol class="roster">${list.map((k) => `<li>${esc(k.name)}</li>`).join('')}</ol>` : '<p class="muted">Aucun élève inscrit pour le moment.</p>') : '<p class="muted">Chargement…</p>'}
-    <p class="hint">Les élèves apparaissent quand leur parent rejoint le groupe, dans l'ordre alphabétique des prénoms.</p></details>`;
+    <p class="hint">Les élèves apparaissent quand leur parent rejoint le groupe, par ordre alphabétique (nom, puis prénom).</p></details>`;
 }
 function teacherMatieres() {
   const groups = teacherGroupList();
@@ -277,14 +289,14 @@ function teacherContents(g, n) {
 function teacherClasseView() {
   const t = S.profile.teacher;
   return `${t.niveaux.map((n) => {
-    const g = S.profile.teacherGroups?.[`${curYear}_${n}`];
+    const g = S.profile.teacherGroups?.[`${S.year}_${n}`];
     return g ? `<div class="card"><h3>Groupe ${esc(n)}</h3><div class="code">${esc(g.code)}</div>
         <p class="hint">Donnez ce code aux parents de la classe de ${esc(n)}. Ils entreront dans le groupe de votre classe.</p>
         <button class="btn" data-a="teacherShare" data-n="${esc(n)}">📤 Envoyer le code</button>
         ${rosterBlock({ gid: g.groupId, niveau: n })}
         ${teacherContents(g, n)}</div>`
-      : `<div class="card"><h3>Groupe ${esc(n)}</h3><p class="muted">Pas encore ouvert pour l'année ${esc(curYear)}.</p>
-        <button class="btn" data-a="teacherOpen" data-n="${esc(n)}" ${needsVerify() ? 'disabled' : ''}>Ouvrir le groupe ${esc(n)}</button></div>`;
+      : `<div class="card"><h3>Groupe ${esc(n)}</h3><p class="muted">Pas encore ouvert pour l'année ${esc(S.year)}.</p>
+        ${ro() ? '' : `<button class="btn" data-a="teacherOpen" data-n="${esc(n)}" ${needsVerify() ? 'disabled' : ''}>Ouvrir le groupe ${esc(n)}</button>`}</div>`;
   }).join('')}
     ${NIVEAUX.some((n) => !t.niveaux.includes(n)) ? `<form class="card" data-form="teacherAdd"><h3>Ajouter une classe</h3>
       <p class="muted">Vous enseignez dans plusieurs classes ou plusieurs niveaux ? Ajoutez-les : chaque niveau a son groupe et son code.</p>
@@ -292,12 +304,27 @@ function teacherClasseView() {
       <p class="err" id="ta-err" hidden></p><button class="btn" type="submit">Ajouter</button></form>` : ''}`;
 }
 
+async function loadDirGroups() {
+  S.dirGroups = S.dirGroups || {};
+  const y = S.year;
+  if (S.dirGroups[y] !== undefined) return;
+  S.dirGroups[y] = 'loading';
+  try { S.dirGroups[y] = (await B.listAllGroups(y)).filter((g) => g.niveau); } catch { S.dirGroups[y] = []; }
+  render();
+}
 function directionView() {
   if (S.teachers === null) loadTeachers();
+  S.dirGroups = S.dirGroups || {};
+  if (S.dirGroups[S.year] === undefined) loadDirGroups();
+  const gl = Array.isArray(S.dirGroups[S.year]) ? S.dirGroups[S.year] : null;
   const list = Array.isArray(S.teachers) ? S.teachers : [];
-  return `<div class="card soft"><b>Compte direction</b><p class="muted">Reconnu pour ${esc(S.user.email)}. Les outils de direction (vue d'ensemble des classes, contenus de l'école) arriveront avec les prochaines étapes.</p></div>
+  const tName = (g) => { const t = list.find((x) => x.id === g.teacherId); return t ? `${teacherName(t)} ${t.prenom}` : (g.enseignant || ''); };
+  const sorted = (gl || []).filter((g) => g.teacherId || g.enseignant).sort((a, b) => NIVEAUX.indexOf(String(a.niveau).split('-')[0]) - NIVEAUX.indexOf(String(b.niveau).split('-')[0]) || tName(a).localeCompare(tName(b), 'fr'));
+  return `<div class="card soft"><b>Compte direction</b><p class="muted">Reconnu pour ${esc(S.user.email)} · année ${esc(S.year)}.</p></div>
+    <div class="section-title">Classes ${esc(S.year)}</div>
+    ${gl ? (sorted.length ? sorted.map((g) => rosterBlock({ gid: g.groupId, niveau: g.niveau, title: `${g.niveau} · ${tName(g)}` })).join('') : '<div class="card"><p class="muted">Aucune classe ouverte pour cette année.</p></div>') : '<div class="card"><p class="muted">Chargement…</p></div>'}
     <div class="section-title">Enseignants enregistrés</div>
-    ${list.length ? list.map((t) => `<div class="card row"><div class="grow"><b>${esc(teacherName(t))} · ${esc(t.prenom)}</b>
+    ${list.length ? list.map((t) => `<div class="card row"><div class="grow"><b>${esc(teacherName(t))} ${esc(t.prenom)}</b>
       <p class="muted">${esc((t.niveaux || []).join(', '))}${t.teacherUid ? ' · compte enseignant lié' : ''}</p></div></div>`).join('')
     : `<div class="card"><p class="muted">${Array.isArray(S.teachers) ? 'Aucun enseignant enregistré pour le moment.' : 'Chargement…'}</p></div>`}`;
 }
@@ -305,10 +332,32 @@ function directionView() {
 function staffProfileView() {
   return `<div class="section-title" style="margin-top:4px">Moi</div>
     <div class="card row"><div class="grow"><b>${esc(roleLabel(S.profile))}</b><p class="muted">${esc(S.user.email || '')}</p></div></div>
+    ${yearCard()}
     ${testSection()}
     <div class="section-title">Application</div>${installButton()}${shareButton()}
     <div class="section-title">Compte</div>
     <div class="card"><button class="btn ghost" data-a="logout">Se déconnecter</button></div>`;
+}
+
+/* ---------- année scolaire : première étape de la connexion ---------- */
+function yearList(name) {
+  return anneesDisponibles().map((y) => `<label class="chk yearopt"><input type="radio" name="${name}" value="${y}" ${y === S.year ? 'checked' : ''}> <b>${esc(y)}</b> ${y === curYear ? '· en cours' : '· consultation seule'}</label>`).join('');
+}
+function yearView() {
+  return `<div class="login"><img class="brand-logo" src="icon-v2-192.png" alt="" width="120" height="120">
+    <h1 class="plain">Année scolaire</h1><p class="tag">Choisissez l'année scolaire pour commencer.</p>
+    <div class="card">${yearList('yr')}<button class="btn" data-a="yearGo">Continuer</button></div></div>`;
+}
+function roBanner() {
+  return ro() ? `<div class="banner"><b>📚 Année ${esc(S.year)}</b><p>Vous consultez une année passée : lecture seule.</p><button class="btn small" data-a="yearBack">Revenir à ${esc(curYear)}</button></div>` : '';
+}
+function roEmptyView() {
+  return `<div class="login"><h1 class="plain">Année ${esc(S.year)}</h1><div class="card empty"><div class="big">📚</div><p class="muted">Aucun enfant n'était enregistré cette année-là.</p>
+    <button class="btn" data-a="yearBack">Revenir à ${esc(curYear)}</button></div><button class="link" data-a="logout">Se déconnecter</button></div>`;
+}
+function yearCard() {
+  return `<div class="section-title">Année scolaire</div><div class="card row"><div class="grow"><b>${esc(S.year)}</b><p class="muted">${ro() ? 'Consultation seule' : 'En cours'}</p></div>
+    ${anneesDisponibles().length > 1 ? '<button class="btn small" data-a="yearChange">Changer</button>' : ''}</div>`;
 }
 
 function loginView() {
@@ -398,8 +447,10 @@ function childForm(c, first = false) {
     <label for="c-init">3 premières lettres du nom de famille</label>
     <input id="c-init" required maxlength="3" autocomplete="off" style="text-transform:capitalize;max-width:110px" value="${esc(c?.initiale && c.initiale.length > 1 ? c.initiale : '')}">
     <p class="hint">Ces lettres servent à ne pas confondre deux enfants de même prénom. Elles ne sont montrées qu'au premier parent inscrit pour le même enfant, quand vous demandez à rejoindre un groupe.</p>
+    <label for="c-nom">Nom de famille complet (facultatif)</label>
+    <input id="c-nom" maxlength="40" autocomplete="off" value="${esc(c?.nomComplet || '')}">
     <label for="c-niveau">Niveau scolaire (année ${curYear})</label>
-    <select id="c-niveau"><option value="">–</option>${NIVEAUX.map((n) => `<option>${n}</option>`).join('')}</select>
+    <select id="c-niveau"><option value="">–</option>${NIVEAUX.map((n) => `<option ${c?.niveau === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <label>Avatar</label>
     <div class="avatars">${AVATARS.map((a) => `<label><input type="radio" name="avatar" value="${a}" ${((c?.avatar) || nextAvatar()) === a ? 'checked' : ''}><span>${a}</span></label>`).join('')}</div>
     <p class="err" id="c-err" hidden></p>
@@ -437,7 +488,7 @@ function shellView() {
   const nav = [['home', '🏠', 'Accueil'], ['devoirs', '📝', 'Devoirs'], ['classe', '👥', 'Classe'], ['profil', '⚙️', 'Profil']]
     .map(([id, ic, lb]) => `<button class="${S.tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span><span class="bell" ${badgeCounts().by[id] ? '' : 'hidden'}>🔔</span>${lb}</button>`).join('');
   return `<header class="top">${headBtns()}${head}${S.tab === 'profil' ? '' : chips}</header>
-    <main class="main">${testBanner()}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
+    <main class="main">${testBanner()}${roBanner()}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
 }
 
 function yearBanner(c) {
@@ -461,6 +512,7 @@ function homeView(c) {
 
 function progOf(c, id) { return (c.progress || {})[id] || null; }
 function exercisesBlock(c) {
+  if (ro()) return '';
   return `<div class="section-title">Exercices</div>${seriesPour(c.niveau).map((x) => {
     const p = progOf(c, x.id); const n = 10;
     const state = p && !p.done && p.niveau === c.niveau && p.answers?.length ? `Reprendre ${p.answers.length + 1}/${n}` : 'Commencer';
@@ -470,6 +522,7 @@ function exercisesBlock(c) {
   }).join('')}`;
 }
 function docsBlock(c) {
+  if (ro()) return '';
   if (S.docs === null) loadDocs();
   const list = Array.isArray(S.docs) ? S.docs.filter((d) => d.blob && d.niveau === c.niveau) : [];
   return `<div class="section-title">PDF gardés tels quels (privés, sur cet appareil)</div>
@@ -529,6 +582,7 @@ function contentRow(x) {
     <button class="btn small" data-a="contentOpen" data-id="${esc(x.id)}">Ouvrir</button></div>`;
 }
 function importButton(attrs, label = '➕ Ajouter un contenu (PDF, photo ou texte)') {
+  if (ro()) return '';
   return `<label class="btn soft filebtn">${label}<input id="impfile" type="file" accept=".pdf,.txt,.md,image/*" multiple hidden ${attrs}></label>
     <p class="hint">Plusieurs photos ou pages choisies ensemble forment un seul contenu. L'application lit le texte et le met en forme ; vous relisez avant d'enregistrer.</p>`;
 }
@@ -862,6 +916,7 @@ function profilView() {
       <p class="hint" style="margin-top:2px">${(c.historique || []).map((h) => `${esc(h.annee)} : ${esc(h.niveau)}`).join(' → ')}</p></div>
       <button class="btn small soft" data-a="editChild" data-id="${c.id}">Modifier</button></div>`).join('')}
     <button class="btn" data-a="addChild">＋ Ajouter un enfant</button>
+    ${yearCard()}
     ${testSection()}
     <div class="section-title">Application</div>
     ${installButton()}${shareButton()}
@@ -890,6 +945,8 @@ function modalView() {
       ${news.length ? `<div class="section-title">Nouveautés</div>${news.map((n) => `<div class="notif ${n.at > (m.seenBefore || 0) ? 'new' : ''}"><span class="ni">${n.ic}</span>
         <div class="grow">${esc(n.text)}<span class="muted">${esc(fmt(n.at))}</span></div></div>`).join('')}` : ''}
       ${!acts.length && !news.length ? '<p class="muted" style="margin:14px 0">Rien de nouveau pour le moment.</p>' : ''}`;
+  } else if (m.type === 'year') {
+    inner = `<h2>Année scolaire</h2><div style="margin:10px 0 14px">${yearList('yr2')}</div><button class="btn" data-a="yearApply">Valider</button>`;
   } else if (m.type === 'import') {
     inner = m.stage === 'read'
       ? `<h2>Lecture en cours…</h2><p class="muted" id="imp-step" style="margin:10px 0">Préparation…</p><p class="big-pct" id="imp-pct"></p><p class="hint">La première lecture d'un PDF ou d'une photo peut prendre un moment (connexion nécessaire).</p>`
@@ -932,9 +989,15 @@ async function playAnswer(raw) {
 function setError(msg, f) { S.error = msg; S.errorFor = f || ''; }
 
 async function saveChild(c) {
+  const prev = S.children.find((k) => k.id === c.id);
   const saved = await B.saveChild(c);
   const i = S.children.findIndex((k) => k.id === saved.id);
   if (i >= 0) S.children[i] = saved; else S.children.push(saved);
+  S.children = sortKids(S.children);
+  // Nom de famille complet : transmis à la fiche de membre du groupe (vu par l'enseignant et la direction)
+  if (saved.nomComplet && saved.classe && !saved.classe.pending && (prev?.nomComplet !== saved.nomComplet || prev?.classe?.groupId !== saved.classe.groupId)) {
+    B.setFullName?.(saved.classe.groupId, childKeyOf(saved), saved.nomComplet).catch(() => {});
+  }
   return saved;
 }
 
@@ -968,6 +1031,10 @@ const actions = {
     else toast('Adresse vérifiée ✅');
   },
   async verifyResend() { await sendVerify(); },
+  yearGo() { const v = document.querySelector('input[name=yr]:checked')?.value || curYear; S.year = v; localStorage.setItem('mc_year', v); S.yearOk = true; render(); },
+  yearChange() { S.modal = { type: 'year' }; render(); },
+  yearApply() { const v = document.querySelector('input[name=yr2]:checked')?.value || S.year; S.year = v; localStorage.setItem('mc_year', v); S.modal = null; S.tab = 'home'; S.subject = null; render(); },
+  yearBack() { S.year = curYear; localStorage.setItem('mc_year', curYear); S.tab = 'home'; S.subject = null; render(); },
   tgSwitch(t) { S.tg = t.dataset.id; render(); },
   switch(t) { S.activeId = t.dataset.id; localStorage.setItem('mc_active', S.activeId); S.subject = null; render(); },
   tab(t) {
@@ -1126,11 +1193,13 @@ function frError(e) {
 }
 
 /* ---------- événements ---------- */
+const RO_BLOCKED = new Set(['addChild', 'editChild', 'delChild', 'playStart', 'playAgain', 'yearUp', 'yearStay', 'leaveClass', 'teacherOpen', 'docDone', 'docDel', 'contentDel', 'joinSame', 'joinOther', 'approve', 'reject', 'cancelJoin']);
 $app.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-a]');
   if (!t) return;
   const fn = actions[t.dataset.a];
   if (!fn) return;
+  if (ro() && RO_BLOCKED.has(t.dataset.a)) return toast('Année passée : consultation seule');
   try { await fn(t, e); } catch (err) { toast(frError(err)); }
 });
 
@@ -1198,7 +1267,8 @@ $app.addEventListener('submit', async (e) => {
       S.modal = null; setError(''); render();
     } else if (kind === 'child') {
       const prenom = fmtPrenom(f.querySelector('#c-prenom').value);
-      const letters = f.querySelector('#c-init').value.replace(/[^\p{L}]/gu, '');
+      const nomComplet = fmtNom(f.querySelector('#c-nom')?.value);
+      const letters = f.querySelector('#c-init').value.replace(/[^\p{L}]/gu, '') || nomComplet.replace(/[^\p{L}]/gu, '').slice(0, 3);
       const niveau = f.querySelector('#c-niveau').value;
       const avatar = f.querySelector('input[name=avatar]:checked')?.value || AVATARS[0];
       const fail = (m) => { const e = f.querySelector('#c-err'); e.textContent = m; e.hidden = false; };
@@ -1206,6 +1276,7 @@ $app.addEventListener('submit', async (e) => {
       if (letters.length < 2) return fail('Écrivez les 3 premières lettres du nom de famille.');
       if (!NIVEAUX.includes(niveau)) return fail('Choisissez un niveau scolaire élémentaire : CP, CE1, CE2, CM1 ou CM2.');
       let initiale = fmtInit(letters.slice(0, 3));
+      if (nomComplet && plain(nomComplet).slice(0, 3) !== plain(initiale).slice(0, 3)) return fail('Le nom complet doit commencer par les 3 lettres indiquées ci-dessus.');
       const id = f.dataset.id;
       if (id) {
         const c = S.children.find((k) => k.id === id);
@@ -1214,11 +1285,11 @@ $app.addEventListener('submit', async (e) => {
         const hist = (c.historique || []).map((h) => (h.annee === curYear ? { ...h, niveau } : h));
         if (!hist.some((h) => h.annee === curYear)) hist.push({ annee: curYear, niveau });
         const old = c.classe;
-        await saveChild({ ...c, prenom, initiale, niveau, avatar, classe: changed ? null : c.classe, historique: hist, anneeScolaire: c.anneeScolaire === curYear || changed ? curYear : c.anneeScolaire });
+        await saveChild({ ...c, prenom, initiale, nomComplet, niveau, avatar, classe: changed ? null : c.classe, historique: hist, anneeScolaire: c.anneeScolaire === curYear || changed ? curYear : c.anneeScolaire });
         if (changed && old) await leaveGroupIfUnused(old.groupId, c.id);
         toast('Modifications enregistrées');
       } else {
-        const saved = await saveChild({ prenom, initiale, niveau, avatar, anneeScolaire: curYear, historique: [{ annee: curYear, niveau }], classe: null });
+        const saved = await saveChild({ prenom, initiale, nomComplet, niveau, avatar, anneeScolaire: curYear, historique: [{ annee: curYear, niveau }], classe: null });
         S.activeId = saved.id; localStorage.setItem('mc_active', saved.id);
         toast(`Bienvenue ${prenom} !`);
       }
