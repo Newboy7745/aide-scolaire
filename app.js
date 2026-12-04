@@ -32,6 +32,18 @@ const fmt = (ts) => new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month
 // « Papa », « Maman » ou ce que le parent a précisé
 const roleLabel = (p) => (p?.role === 'papa' ? 'Papa' : p?.role === 'maman' ? 'Maman'
   : (p?.roleAutre ? p.roleAutre.charAt(0).toUpperCase() + p.roleAutre.slice(1) : 'Parent'));
+// Envoi du mail de confirmation : on garde l'heure du dernier envoi et l'erreur éventuelle, pour ne rien affirmer à tort
+const vKey = () => 'mc_vsent_' + (S.user?.uid || '');
+const lastSent = () => { try { return Number(localStorage.getItem(vKey())) || 0; } catch { return 0; } };
+async function sendVerify() {
+  S.vErr = ''; S.vBusy = true; render();
+  try {
+    await B.sendVerification();
+    try { localStorage.setItem(vKey(), String(Date.now())); } catch { /* sans gravité */ }
+    toast('Mail envoyé. Regardez aussi dans vos spams.');
+  } catch (e) { S.vErr = frError(e); }
+  S.vBusy = false; render();
+}
 const fmtPrenom = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 const fmtInit = (x) => { x = String(x || '').trim(); return x ? x.charAt(0).toUpperCase() + x.slice(1).toLowerCase() : ''; };
 const childTag = (c) => `${c.prenom}${c.initiale ? ' ' + fmtInit(c.initiale) + '.' : ''}`;
@@ -249,11 +261,18 @@ function devoirsView() {
 function groupLabel(g) { return `${g.niveau} · ${g.enseignant}${g.ecole ? ' · ' + g.ecole : ''}`; }
 
 function verifyBanner() {
+  const t = lastSent();
   return `<div class="banner"><b>✉️ Une dernière étape : confirmez votre adresse mail</b>
-    <p>Pour créer ou rejoindre un groupe de classe, votre adresse mail doit être confirmée. Un mail a été envoyé à <b>${esc(S.user.email)}</b>.</p>
-    <p><b>Regardez aussi dans vos spams (courriers indésirables).</b> Cliquez sur le lien du mail, puis revenez ici et touchez « J'ai vérifié ». Cela protège les groupes contre les faux comptes.</p>
+    <p>Pour créer ou rejoindre un groupe de classe, votre adresse <b>${esc(S.user.email)}</b> doit être confirmée. Cela protège les groupes contre les faux comptes.</p>
+    <p>${t ? `Dernier mail envoyé le ${esc(fmt(t))}. ` : 'Aucun mail envoyé pour l\'instant. '}<b>Regardez aussi dans vos spams (courriers indésirables).</b> Cliquez sur le lien du mail, puis revenez ici.</p>
+    ${S.vErr ? `<p class="err">L'envoi a échoué : ${esc(S.vErr)}</p>` : ''}
     <div class="btns"><button class="btn small" data-a="verifyCheck">J'ai vérifié</button>
-    <button class="btn small ghost" data-a="verifyResend">Renvoyer le mail</button></div></div>`;
+    <button class="btn small ghost" data-a="verifyResend" ${S.vBusy ? 'disabled' : ''}>${S.vBusy ? 'Envoi…' : t ? 'Renvoyer le mail' : 'Envoyer le mail'}</button></div>
+    <details class="more"><summary>Je ne reçois aucun mail</summary>
+      <p>Certaines messageries, surtout Hotmail et Outlook, bloquent parfois ce type de mail sans même le mettre dans les spams. Vous pouvez :</p>
+      <p>• chercher dans « Courrier indésirable », « Autres » et « Corbeille », et ajouter <b>noreply@aide-scolaire-25e73.firebaseapp.com</b> à vos expéditeurs approuvés ;</p>
+      <p>• ou vous déconnecter et toucher <b>Continuer avec Google</b> : avec un compte Google, aucune confirmation par mail n'est nécessaire.</p>
+    </details></div>`;
 }
 
 function classeView(c) {
@@ -446,10 +465,10 @@ const actions = {
   async logout() { await B.logout(); },
   async verifyCheck() {
     S.user = await B.refreshUser(); render();
-    if (needsVerify()) toast('Adresse pas encore vérifiée. Regardez dans vos spams, puis réessayez.');
+    if (needsVerify()) toast('Adresse pas encore confirmée. Regardez dans vos spams, puis réessayez.');
     else toast('Adresse vérifiée ✅');
   },
-  async verifyResend() { await B.sendVerification(); toast('Mail renvoyé. Pensez à vérifier vos spams (courriers indésirables).'); },
+  async verifyResend() { await sendVerify(); },
   switch(t) { S.activeId = t.dataset.id; localStorage.setItem('mc_active', S.activeId); S.subject = null; render(); },
   tab(t) {
     S.tab = t.dataset.id; S.subject = null; setError(''); render(); window.scrollTo(0, 0);
@@ -571,8 +590,7 @@ $app.addEventListener('submit', async (e) => {
         if (r !== 'confirm') S.mailPw = '';
         if (r === 'confirm') { S.needConfirm = true; setError(''); }
         if (r === 'created') {
-          try { await B.sendVerification(); } catch { /* sans gravité */ }
-          toast('Compte créé. Un mail de vérification vient d\'être envoyé : pensez à vérifier vos spams.');
+          sendVerify();
         }
         render();
       } catch (err) { S.busy = false; setError(frError(err)); render(); }
@@ -639,3 +657,9 @@ $app.addEventListener('submit', async (e) => {
 });
 
 boot();
+
+// Au retour dans l'application (après avoir cliqué sur le lien du mail), on revérifie tout seul
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !S.ready || !needsVerify()) return;
+  try { S.user = await B.refreshUser(); if (!needsVerify()) { render(); toast('Adresse confirmée ✅'); } } catch { /* sans gravité */ }
+});

@@ -126,7 +126,11 @@ input:focus, select:focus { outline: none; border-color: var(--navy2); }
 .sheet h2 { color: var(--navy); font-size: 20px; margin-bottom: 4px; }
 
 .banner { background: #FFF6DD; border: 2px solid #F1D27A; border-radius: var(--radius); padding: 14px; margin-bottom: 14px; }
-.banner b { display: block; margin-bottom: 4px; }
+.banner > b:first-child { display: block; margin-bottom: 6px; }
+.banner p { margin: 6px 0; line-height: 1.4; }
+.banner .more { margin-top: 12px; font-size: 14px; }
+.banner .more summary { cursor: pointer; font-weight: 700; color: var(--navy); }
+.banner .err { margin: 6px 0; }
 .banner .btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 
 .code { font-size: 30px; font-weight: 800; letter-spacing: 6px; text-align: center; color: var(--navy); background: var(--gold-soft); border: 2px dashed var(--gold); border-radius: 14px; padding: 12px; margin: 10px 0; }
