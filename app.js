@@ -276,8 +276,20 @@ function teacherMatieres() {
     ${doms.map((d) => { const n = mine.filter((x) => x.domaine === d.nom).length; return `<div class="card dom" style="--c:${sub.couleur}"><div class="dot"></div><div class="grow"><b>${esc(d.nom)}</b><p class="muted">${n ? n + ' contenu' + (n > 1 ? 's' : '') : 'Aucun contenu pour le moment'}</p></div><span class="badge">${n}</span></div>`; }).join('')}`;
 }
 function teacherDevoirs() {
-  return `<div class="card empty"><div class="big">📝</div><h3>Les devoirs arrivent bientôt</h3>
-    <p class="muted">Vous pourrez ici donner les devoirs de votre classe ou d'élèves précis, et suivre ce qui a été fait.</p></div>`;
+  const groups = teacherGroupList();
+  if (!groups.length) return '<div class="card"><p class="muted">Ouvrez d\'abord le groupe de votre classe dans l\'onglet « Ma classe ».</p></div>';
+  const g = groups.find((x) => x.gid === S.tg) || groups[0];
+  const chips = groups.length > 1 ? `<div class="chips">${groups.map((x) => `<button class="chip ${x.gid === g.gid ? 'on' : ''}" data-a="tgSwitch" data-id="${esc(x.gid)}">${esc(x.niveau)}</button>`).join('')}</div>` : '';
+  if (S.contents[cKey(g.gid)] === undefined) loadContents(g.gid);
+  const all = (Array.isArray(S.contents[cKey(g.gid)]) ? S.contents[cKey(g.gid)] : []).filter(isHw);
+  const today = todayISO();
+  const next = all.filter((x) => !x.pour || x.pour >= today).sort(hwSort); const past = all.filter((x) => x.pour && x.pour < today).sort((a, b) => b.pour.localeCompare(a.pour));
+  const attrs = `data-gid="${esc(g.gid)}" data-n="${esc(g.niveau)}" data-mat="francais" data-label="${esc(teacherName(S.profile.teacher))} (enseignant)"`;
+  return `${chips}<div class="section-title">Devoirs et évaluations de ${esc(g.niveau)} (${next.length})</div>
+    ${next.map((x) => hwRow(x, null)).join('') || '<div class="card"><p class="muted">Aucun devoir à venir.</p></div>'}
+    ${past.length ? `<details class="card"><summary><b>Dates passées (${past.length})</b></summary>${past.map((x) => hwRow(x, null)).join('')}</details>` : ''}
+    ${hwButtons(attrs)}
+    <p class="hint">Choisissez toute la classe ou des élèves précis dans le formulaire.</p>`;
 }
 
 function teacherContents(g, n) {
@@ -578,7 +590,7 @@ function contentRow(x) {
   const [, ic, lb] = kindOf(x.kind);
   return `<div class="card row"><div class="avatar">${ic}</div><div class="grow"><b>${esc(x.title)}</b>
     <p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}${x.priv ? ' · 🔒 privé' : x.aud === 'kids' ? ' · 👨‍👩‍👧 ' + (x.kidLabels ? esc(x.kidLabels.join(', ')) : 'pour votre famille') : x.fromTeacher ? ' · enseignant(e)' : ''}</p>
-    ${x.precision ? `<p class="muted">${esc(x.precision)}</p>` : ''}</div>
+    ${x.pour ? `<p class="muted">Pour le ${esc(fmtDate(x.pour))}</p>` : ''}${x.precision ? `<p class="muted">${esc(x.precision)}</p>` : ''}</div>
     <button class="btn small" data-a="contentOpen" data-id="${esc(x.id)}">Ouvrir</button></div>`;
 }
 function importButton(attrs, label = '➕ Ajouter un contenu (PDF, photo ou texte)') {
@@ -620,11 +632,12 @@ function importForm() {
   const top = Math.max(NIVEAUX.indexOf(ctx.niveau), ...v.niveaux.map((n) => NIVEAUX.indexOf(n)));
   const sub = SUBJECTS.find((x) => x.id === v.matiere) || SUBJECTS[0];
   const doms = domainesPour(sub, NIVEAUX[Math.max(0, top)]);
-  return `<h2>Relire et ranger</h2>
+  return `<h2>${IMP.write ? 'Écrire un devoir' : 'Relire et ranger'}</h2>
     ${IMP.notes.length ? `<p class="err">${esc(IMP.notes.join(' '))} Vous pouvez écrire ou coller le texte vous-même.</p>` : ''}
     <form data-form="importSave">
       <label for="i-title">Titre</label><input id="i-title" maxlength="120" value="${esc(v.title)}">
       <label for="i-kind">Type</label><select id="i-kind">${KINDS.map(([k, , l]) => `<option value="${k}" ${v.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <div id="i-pour-wrap" ${isHw(v) ? '' : 'hidden'}><label for="i-pour">Pour le (facultatif)</label><input type="date" id="i-pour" value="${esc(v.pour || '')}"></div>
       <label for="i-mat">Matière</label><select id="i-mat">${SUBJECTS.map((x) => `<option value="${x.id}" ${v.matiere === x.id ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}</select>
       <label for="i-dom">Domaine</label><select id="i-dom"><option value="">–</option>${doms.map((d) => `<option ${v.domaine === d.nom ? 'selected' : ''}>${esc(d.nom)}</option>`).join('')}</select>
       <label>Niveaux concernés</label>
@@ -632,7 +645,7 @@ function importForm() {
       <p class="hint">Dans une classe à plusieurs niveaux, cela permet à chaque enfant de retrouver ce qui le concerne.</p>
       <label for="i-prec">Précision sur la partie concernée (facultatif)</label><input id="i-prec" maxlength="160" value="${esc(v.precision)}">
       <p class="hint">Si le document ne concerne qu'une partie des niveaux cochés, précisez laquelle.</p>
-      <label for="i-text">Texte (relisez et corrigez si besoin)</label><textarea id="i-text" rows="12">${esc(v.text)}</textarea>
+      <label for="i-text">${IMP.write ? 'Texte du devoir (vous pouvez copier-coller le cahier de textes)' : 'Texte (relisez et corrigez si besoin)'}</label><textarea id="i-text" rows="12">${esc(v.text)}</textarea>
       ${IMP.pages.length ? `<label class="chk"><input type="checkbox" id="i-pages" ${v.withPages ? 'checked' : ''}> Joindre les aperçus des pages (${IMP.pages.length}), utile pour les figures</label>` : ''}
       ${IMP.ctx.teacher ? teacherDest() : IMP.ctx.gid ? destBlock() : ''}
       <p class="err" id="i-err" hidden></p>
@@ -644,7 +657,7 @@ function collectImport(f) {
   const v = IMP.vals; const q = (x) => f.querySelector(x);
   v.title = q('#i-title').value.trim(); v.kind = q('#i-kind').value; v.matiere = q('#i-mat').value; v.domaine = q('#i-dom').value;
   v.niveaux = [...f.querySelectorAll('.lvls input:checked')].map((x) => x.value); v.precision = q('#i-prec').value.trim(); v.text = q('#i-text').value;
-  v.withPages = !!q('#i-pages')?.checked; v.dest = q('input[name=dest]:checked')?.value || (IMP.ctx.gid ? 'classe' : 'moi');
+  v.pour = q('#i-pour')?.value || ''; v.withPages = !!q('#i-pages')?.checked; v.dest = q('input[name=dest]:checked')?.value || (IMP.ctx.gid ? 'classe' : 'moi');
   v.kidsOwn = [...f.querySelectorAll('input[name=kidown]:checked')].map((x) => x.value);
   if (IMP.ctx.teacher) { v.groupsAll = [...f.querySelectorAll('input[name=tgrp]:checked')].map((x) => x.value); v.pick = [...f.querySelectorAll('input[name=tkid]:checked')].map((x) => x.value); }
 }
@@ -655,11 +668,22 @@ function fillDomaines(f) {
   const keep = domainesPour(sub, NIVEAUX[Math.max(0, top)]).some((d) => d.nom === v.domaine) ? v.domaine : '';
   f.querySelector('#i-dom').innerHTML = `<option value="">–</option>${domainesPour(sub, NIVEAUX[Math.max(0, top)]).map((d) => `<option ${keep === d.nom ? 'selected' : ''}>${esc(d.nom)}</option>`).join('')}`;
 }
+const rosterJob = (ctx) => ctx.teacher ? Promise.all(ctx.groups.map(async (g) => ({ gid: g.gid, niveau: g.niveau, kids: await B.listRoster(g.gid).catch(() => []) }))) : Promise.resolve([]);
+async function startWrite(ctx) {
+  IMP = { ctx, write: true, pages: [], notes: [], roster: [], vals: { title: '', kind: 'devoir', pour: '', matiere: ctx.matiere || 'francais', domaine: '', niveaux: [ctx.niveau], precision: '', text: '', withPages: false, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] } };
+  S.modal = { type: 'import', stage: 'review' }; render();
+  const r = await rosterJob(ctx); if (IMP && IMP.write) { IMP.roster = r; if (S.modal?.type === 'import') { const f = document.querySelector('form[data-form=importSave]'); if (f) collectImport(f); render(); } }
+}
+function importCtx(d) {
+  const teacher = S.profile?.role === 'enseignant';
+  const groups = teacher ? teacherGroupList().map((g) => ({ gid: g.gid, niveau: g.niveau })) : [];
+  return { gid: d.gid || '', niveau: d.n, matiere: d.mat || 'maths', label: d.label || '', kind: d.kind || '', teacher, groups };
+}
 async function startImport(files, ctx) {
   if (!files.length) return;
   IMP = { ctx, vals: null, pages: [], notes: [], roster: [] };
   S.modal = { type: 'import', stage: 'read' }; render();
-  const rosterJob = ctx.teacher ? Promise.all(ctx.groups.map(async (g) => ({ gid: g.gid, niveau: g.niveau, kids: await B.listRoster(g.gid).catch(() => []) }))) : Promise.resolve([]);
+  const rJob = rosterJob(ctx);
   let r = { text: '', pages: [], notes: [] };
   try {
     r = await readFiles(files, {
@@ -668,18 +692,18 @@ async function startImport(files, ctx) {
     });
   } catch (e) { r.notes = ['Lecture impossible : ' + (e.message || 'erreur') + '.']; }
   if (S.modal?.type !== 'import' || !IMP) return;
-  IMP.roster = await rosterJob;
+  IMP.roster = await rJob;
   const head = r.text.split('\n').find((l) => l.startsWith('## '))?.slice(3);
   const guess = /exercice|calcul|compl[eè]te|probl[eè]me/i.test(r.text) ? 'exercices' : /devoir/i.test(r.text) ? 'devoir' : 'lecon';
   const sentence = (t) => { const L = t.replace(/[^\p{L}]/gu, ''); return L && L === L.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; };
   const title = sentence(head || files[0].name.replace(/\.[a-z0-9]+$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[_-]+/g, ' ')).slice(0, 100);
   IMP.pages = r.pages; IMP.notes = r.notes;
-  IMP.vals = { title, kind: guess, matiere: ctx.matiere || 'maths', domaine: '', niveaux: [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
+  IMP.vals = { title, kind: ctx.kind || guess, pour: '', matiere: ctx.matiere || 'maths', domaine: '', niveaux: [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
   S.modal = { type: 'import', stage: 'review' }; render();
 }
 async function saveImport() {
   const v = IMP.vals; const ctx = IMP.ctx; const pages = v.withPages ? IMP.pages : [];
-  const item = { title: v.title.slice(0, 120), kind: v.kind, matiere: v.matiere, domaine: v.domaine, niveaux: v.niveaux, precision: v.precision.slice(0, 160), text: v.text.slice(0, 59000), fromTeacher: isStaff() };
+  const item = { title: v.title.slice(0, 120), kind: v.kind, matiere: v.matiere, domaine: v.domaine, niveaux: v.niveaux, precision: v.precision.slice(0, 160), pour: (v.kind === 'devoir' || v.kind === 'eval') ? v.pour : '', text: v.text.slice(0, 59000), fromTeacher: isStaff() };
   const ownSel = () => { const own = ownKids(ctx.gid); const sel = own.length > 1 ? own.filter((k) => v.kidsOwn.includes(k.id)) : own; return sel.map((k) => ({ key: childKeyOf(k), label: childTag(k) })); };
   if (ctx.teacher || v.dest === 'classe' || v.dest === 'kids') {
     // Liste des envois : [identifiant du groupe, public]
@@ -742,9 +766,41 @@ async function playSave(done) {
   try { await saveChild({ ...c, progress: { ...(c.progress || {}), [P.serie]: entry } }); } catch { toast('Avancée non enregistrée (hors connexion ?)'); }
 }
 
+/* ---------- devoirs et évaluations ---------- */
+const isHw = (x) => x.kind === 'devoir' || x.kind === 'eval';
+const fmtDate = (iso) => { const d = new Date(iso + 'T12:00:00'); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); };
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// À faire d'abord par date (sans date à la fin), puis du plus récent au plus ancien
+const hwSort = (a, b) => (a.pour || '9999').localeCompare(b.pour || '9999') || (b.createdAt || 0) - (a.createdAt || 0);
+function hwRow(x, c) {
+  const [, ic, lb] = kindOf(x.kind); const sub = SUBJECTS.find((m) => m.id === x.matiere);
+  const done = c && c.faits && c.faits[x.id]; const late = x.pour && !done && x.pour < todayISO();
+  return `<div class="card row"><div class="avatar">${ic}</div><div class="grow"><b>${esc(x.title)}</b>
+    <p class="muted">${lb}${sub ? ' · ' + esc(sub.nom) : ''}${(x.niveaux || []).length ? ' · ' + esc(x.niveaux.join(', ')) : ''}</p>
+    ${x.pour ? `<p class="${late ? 'err' : 'muted'}">Pour le ${esc(fmtDate(x.pour))}${late ? ' · en retard' : ''}</p>` : ''}
+    ${x.precision ? `<p class="muted">${esc(x.precision)}</p>` : ''}</div>
+    <div class="cmpbtns"><button class="btn small" data-a="contentOpen" data-id="${esc(x.id)}">Ouvrir</button>
+    ${c && !ro() ? `<button class="btn small ${done ? 'ghost' : 'soft'}" data-a="hwDone" data-id="${esc(x.id)}">${done ? '↩ À refaire' : '✔ Fait'}</button>` : ''}</div></div>`;
+}
+function hwButtons(attrs) {
+  return ro() ? '' : `<button class="btn" data-a="hwWrite" ${attrs}>✍️ Écrire un devoir</button>
+    ${importButton(attrs + ' data-kind="devoir"', '📷 Ajouter depuis une photo, un PDF ou un texte')}`;
+}
 function devoirsView() {
-  return `<div class="card empty"><div class="big">📝</div><h3>Les devoirs arrivent à l'étape 3</h3>
-    <p class="muted">Vous collerez le texte du cahier de textes (ou une capture d'écran) : l'application retrouvera l'exercice demandé, l'enfant le fera, et le parent pourra afficher la correction.</p></div>`;
+  const c = active(); const gid = classGid(c);
+  if (!gid && !(Array.isArray(S.docs) && S.docs.some((d) => d.type === 'texte' && isHw(d)))) {
+    if (S.docs === null) loadDocs();
+    return `<div class="card empty"><div class="big">📝</div><h3>Les devoirs de ${esc(c.prenom)}</h3>
+      <p class="muted">Rejoignez le groupe de la classe (onglet Classe) pour retrouver ici les devoirs et évaluations partagés.</p></div>`;
+  }
+  const all = contentsFor(c, gid).filter((x) => isHw(x) && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)));
+  const todo = all.filter((x) => !(c.faits && c.faits[x.id])).sort(hwSort);
+  const done = all.filter((x) => c.faits && c.faits[x.id]).sort((a, b) => c.faits[b.id] - c.faits[a.id]);
+  const attrs = gid ? `data-gid="${esc(gid)}" data-n="${esc(c.niveau)}" data-mat="francais" data-label="${esc(labelFor(c))}"` : '';
+  return `<div class="section-title">À faire (${todo.length})</div>
+    ${todo.map((x) => hwRow(x, c)).join('') || '<div class="card"><p class="muted">Rien à faire pour le moment 🎉</p></div>'}
+    ${done.length ? `<details class="card"><summary><b>Déjà faits (${done.length})</b></summary>${done.map((x) => hwRow(x, c)).join('')}</details>` : ''}
+    ${gid ? hwButtons(attrs) : ''}`;
 }
 
 /* ---------- classe ---------- */
@@ -954,7 +1010,7 @@ function modalView() {
   } else if (m.type === 'content') {
     const x = m.item; const [, , lb] = kindOf(x.kind); const n = x.nPages || (x.pages || []).length;
     inner = `<h2>${esc(x.title)}</h2><p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}</p>
-      ${x.precision ? `<p class="note">${esc(x.precision)}</p>` : ''}<div class="ctext">${textToHtml(x.text, esc)}</div>
+      ${x.pour ? `<p class="note">Pour le ${esc(fmtDate(x.pour))}</p>` : ''}${x.precision ? `<p class="note">${esc(x.precision)}</p>` : ''}<div class="ctext">${textToHtml(x.text, esc)}</div>
       ${n ? (m.pages ? m.pages.map((img) => `<img class="pg" src="${img}" alt="">`).join('') : `<button class="btn ghost" data-a="contentPages">Voir les pages (${n})</button>`) : ''}
       ${canDelete(x) ? '<button class="btn danger" data-a="contentDel">Supprimer</button>' : ''}`;
   } else if (m.type === 'confirm') {
@@ -1035,6 +1091,12 @@ const actions = {
   yearChange() { S.modal = { type: 'year' }; render(); },
   yearApply() { const v = document.querySelector('input[name=yr2]:checked')?.value || S.year; S.year = v; localStorage.setItem('mc_year', v); S.modal = null; S.tab = 'home'; S.subject = null; render(); },
   yearBack() { S.year = curYear; localStorage.setItem('mc_year', curYear); S.tab = 'home'; S.subject = null; render(); },
+  hwWrite(t) { startWrite(importCtx(t.dataset)); },
+  async hwDone(t) {
+    const c = S.children.find((k) => k.id === active()?.id); if (!c) return;
+    const faits = { ...(c.faits || {}) }; if (faits[t.dataset.id]) delete faits[t.dataset.id]; else faits[t.dataset.id] = Date.now();
+    await saveChild({ ...c, faits }); render();
+  },
   tgSwitch(t) { S.tg = t.dataset.id; render(); },
   switch(t) { S.activeId = t.dataset.id; localStorage.setItem('mc_active', S.activeId); S.subject = null; render(); },
   tab(t) {
@@ -1193,7 +1255,7 @@ function frError(e) {
 }
 
 /* ---------- événements ---------- */
-const RO_BLOCKED = new Set(['addChild', 'editChild', 'delChild', 'playStart', 'playAgain', 'yearUp', 'yearStay', 'leaveClass', 'teacherOpen', 'docDone', 'docDel', 'contentDel', 'joinSame', 'joinOther', 'approve', 'reject', 'cancelJoin']);
+const RO_BLOCKED = new Set(['addChild', 'editChild', 'delChild', 'playStart', 'playAgain', 'yearUp', 'yearStay', 'leaveClass', 'teacherOpen', 'docDone', 'docDel', 'contentDel', 'joinSame', 'joinOther', 'approve', 'reject', 'cancelJoin', 'hwDone', 'hwWrite']);
 $app.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-a]');
   if (!t) return;
@@ -1221,13 +1283,12 @@ async function importFiles(files) {
 $app.addEventListener('change', (e) => {
   if (e.target.id === 'impfile') {
     const d = e.target.dataset; const files = [...e.target.files]; e.target.value = '';
-    const teacher = S.profile?.role === 'enseignant';
-    const groups = teacher ? Object.entries(S.profile.teacherGroups || {}).filter(([k]) => k.startsWith(curYear + '_')).map(([k, g]) => ({ gid: g.groupId, niveau: k.split('_')[1] })).sort((a, b) => NIVEAUX.indexOf(a.niveau) - NIVEAUX.indexOf(b.niveau)) : [];
-    startImport(files, { gid: d.gid || '', niveau: d.n, matiere: d.mat || 'maths', label: d.label || '', teacher, groups }); return;
+    startImport(files, importCtx(d)); return;
   }
   if (e.target.closest('form[data-form=importSave]')) {
     const f = e.target.closest('form');
     if (e.target.id === 'i-mat' || e.target.closest('.lvls')) fillDomaines(f);
+    if (e.target.id === 'i-kind') { const w = f.querySelector('#i-pour-wrap'); if (w) w.hidden = !['devoir', 'eval'].includes(e.target.value); }
     if (e.target.name === 'dest') { const w = f.querySelector('#i-kids-wrap'); const mine = f.querySelectorAll('input[name=kidown]').length > 1; if (w) w.hidden = e.target.value !== 'kids' || !mine; const h = f.querySelector('#i-kids-hint'); if (h) h.hidden = e.target.value !== 'kids'; }
     return;
   }
