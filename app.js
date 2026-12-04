@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const S = {
   ready: false, user: null, profile: null, children: [], activeId: null,
   tab: 'home', subject: null, modal: null, error: '', errorFor: '', notice: '', busy: false,
-  mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
+  join: null, mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
 };
 let B, FB, LB;
 let deferredPrompt = null;
@@ -32,7 +32,8 @@ const fmt = (ts) => new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month
 // « Papa », « Maman » ou ce que le parent a précisé
 const roleLabel = (p) => (p?.role === 'papa' ? 'Papa' : p?.role === 'maman' ? 'Maman'
   : (p?.roleAutre ? p.roleAutre.charAt(0).toUpperCase() + p.roleAutre.slice(1) : 'Parent'));
-const childTag = (c) => `${c.prenom}${c.initiale ? ' ' + c.initiale + '.' : ''}`;
+const fmtInit = (x) => { x = String(x || '').trim(); return x ? x.charAt(0).toUpperCase() + x.slice(1).toLowerCase() : ''; };
+const childTag = (c) => `${c.prenom}${c.initiale ? ' ' + fmtInit(c.initiale) + '.' : ''}`;
 const childKeyOf = (c) => kidKey(c.prenom, c.initiale);
 const labelFor = (c) => `${roleLabel(S.profile)} de ${childTag(c)}`; // seule mention visible des autres parents
 const needsVerify = () => B.mode === 'firebase' && S.user && !S.user.verified;
@@ -165,7 +166,7 @@ function childForm(c, first = false) {
     <label for="c-prenom">Prénom de l'enfant</label>
     <input id="c-prenom" required maxlength="30" autocomplete="off" value="${esc(c?.prenom || '')}">
     <label for="c-init">Initiale du nom de famille</label>
-    <input id="c-init" required maxlength="1" autocomplete="off" style="text-transform:uppercase;max-width:90px" value="${esc(c?.initiale || '')}">
+    <input id="c-init" required maxlength="12" autocomplete="off" style="text-transform:capitalize;max-width:120px" value="${esc(c?.initiale || '')}">
     <p class="hint">Visible des autres parents de la classe uniquement dans l'historique du groupe (prénom + initiale).</p>
     <label for="c-niveau">Niveau scolaire (année ${curYear})</label>
     <select id="c-niveau">${NIVEAUX.map((n) => `<option ${((c?.niveau) || 'CE1') === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
@@ -253,6 +254,7 @@ function classeView(c) {
   if (needsVerify()) return verifyBanner();
   if (c.classe?.pending) return pendingView(c);
   if (c.classe) return memberView(c);
+  if (S.join && S.join.childId === c.id) return joinAskView(c);
   return `<div class="card soft"><b>Groupe de classe</b><p class="muted">Un groupe réunit les parents d'un même niveau avec le même enseignant. Les contenus ajoutés par l'un sont partagés avec les autres (uniquement le texte, jamais les photos ni les réponses des enfants). Les autres parents ne voient jamais votre profil : seulement une mention du type « ${esc(roleLabel(S.profile))} de … » dans l'historique.</p></div>
     <form class="card" data-form="createClass"><h3>Créer le groupe de ${esc(c.prenom)}</h3>
       <label for="g-ens">Nom de l'enseignant(e)</label>
@@ -265,14 +267,54 @@ function classeView(c) {
     <form class="card" data-form="joinClass"><h3>Rejoindre avec un code</h3>
       <label for="g-code">Code reçu d'un autre parent</label>
       <input id="g-code" required maxlength="6" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px">
-      <p class="hint">Votre demande devra être acceptée par un parent du groupe.</p>
+      <p class="hint">Si ${esc(c.prenom)} n'est pas encore dans le groupe, vous entrez directement. Si un enfant porte déjà ce nom, on vous demande s'il s'agit du même enfant.</p>
       ${S.error && S.errorFor === 'join' ? `<p class="err">${esc(S.error)}</p>` : ''}
-      <button class="btn" type="submit">Envoyer la demande</button></form>`;
+      <button class="btn" type="submit">Rejoindre</button></form>`;
+}
+
+// Un enfant porte déjà le même prénom + initiale : on demande s'il s'agit du même
+function joinAskView(c) {
+  const j = S.join;
+  const tag = childTag({ prenom: c.prenom, initiale: j.init });
+  if (j.step === 'letters') {
+    return `<form class="card" data-form="joinLetters"><h3>Distinguer les deux enfants</h3>
+      <p class="muted">Pour être sûr de ne pas les confondre, écrivez les ${j.n} premières lettres du nom de famille de ${esc(c.prenom)} (ou le nom entier s'il est plus court).</p>
+      <label for="g-let">Début du nom de famille</label>
+      <input id="g-let" required maxlength="12" autocomplete="off" style="text-transform:capitalize;max-width:160px">
+      ${S.error && S.errorFor === 'letters' ? `<p class="err">${esc(S.error)}</p>` : ''}
+      <button class="btn" type="submit">Continuer</button>
+      <button class="btn ghost" type="button" data-a="joinCancel">Annuler</button></form>`;
+  }
+  return `<div class="card"><h3>Un enfant porte déjà ce nom</h3>
+    <p>Un enfant est déjà inscrit dans ce groupe sous « ${esc(tag)} ».</p>
+    <p><b>S'agit-il de ${esc(c.prenom)}, ou d'un autre enfant ?</b></p>
+    <button class="btn" data-a="joinSame">Oui, c'est le même enfant</button>
+    <p class="hint">Le premier parent inscrit pour cet enfant devra accepter votre demande.</p>
+    <button class="btn soft" data-a="joinOther">Non, c'est un autre enfant</button>
+    <p class="hint">Vous écrirez les premières lettres de son nom de famille pour les distinguer, et vous entrerez directement.</p>
+    <button class="btn ghost" data-a="joinCancel">Annuler</button></div>`;
+}
+
+// Entrée directe si l'enfant est nouveau dans le groupe ; sinon on pose la question
+async function startJoin(c, g, init) {
+  const key = kidKey(c.prenom, init);
+  if (!(await B.kidExists(g.groupId, key))) {
+    try {
+      const r = await B.joinNew(g.groupId, g.code, labelFor({ ...c, initiale: init }), key);
+      await saveChild({ ...c, initiale: init, classe: r });
+      S.join = null; setError(''); render(); toast('Groupe rejoint ✅'); return;
+    } catch (err) {
+      // quelqu'un vient d'inscrire cet enfant à l'instant : on pose la question
+      if (err?.code !== 'permission-denied' || !(await B.kidExists(g.groupId, key))) throw err;
+    }
+  }
+  S.join = { childId: c.id, g, init, step: 'ask', n: 3 };
+  setError(''); render();
 }
 
 function pendingView(c) {
   return `<div class="card empty"><div class="big">⏳</div><h3>Demande envoyée</h3>
-    <p class="muted">Votre demande doit être acceptée par un parent du groupe. Si ${esc(c.prenom)} est déjà inscrit par un autre parent, c'est ce parent qui valide. Il verra la mention « ${esc(labelFor(c))} » et votre adresse mail partiellement masquée.</p>
+    <p class="muted">Vous avez indiqué que ${esc(c.prenom)} est déjà inscrit dans ce groupe : le premier parent inscrit pour cet enfant doit accepter votre demande. Il verra la mention « ${esc(labelFor(c))} » et votre adresse mail partiellement masquée.</p>
     <button class="btn" data-a="checkJoin">Vérifier maintenant</button>
     <button class="btn ghost" data-a="cancelJoin">Annuler la demande</button></div>`;
 }
@@ -287,7 +329,7 @@ function memberView(c) {
   return `<div class="card"><h3>${esc(groupLabel(g))}</h3>
       <p class="muted">Année ${esc(g.annee)} · ${info ? members.length : '…'} parent${members.length > 1 ? 's' : ''} dans le groupe</p>
       <div class="code">${esc(g.code)}</div>
-      <p class="hint">Donnez ce code aux autres parents de la même classe. Chaque demande doit être acceptée par un parent du groupe ; pour un enfant déjà inscrit, par le premier parent inscrit pour cet enfant.</p>
+      <p class="hint">Donnez ce code aux autres parents de la même classe. Un parent qui inscrit un enfant nouveau dans le groupe entre directement. Pour un enfant déjà inscrit, la demande est acceptée par le premier parent inscrit pour lui.</p>
       <button class="btn" data-a="shareCode">📤 Envoyer le code</button>
       <button class="btn danger" data-a="leaveClass">Quitter ce groupe</button></div>
     ${pending.length ? `<div class="card"><h3>Demandes à accepter</h3>
@@ -295,7 +337,7 @@ function memberView(c) {
         const owner = members.find((m) => m.uid === p.ownerUid);
         const note = p.mine ? 'Même enfant que le vôtre : à vous de confirmer que c\'est bien un parent de votre enfant.'
           : p.ownerUid ? `Cet enfant est déjà inscrit par « ${esc(owner?.label || 'un autre parent')} » : c'est à ce parent d'accepter.${p.canApprove ? ' Vous pouvez trancher en tant qu\'administrateur.' : ''}`
-          : 'Nouvel enfant dans le groupe : un parent du groupe peut accepter.';
+          : 'Le premier parent inscrit pour cet enfant a quitté le groupe : un parent du groupe peut accepter.';
         return `<div class="req"><b>${esc(p.label)}</b>
         <span class="muted">${esc(p.emailMasked || '')} · ${fmt(p.createdAt)}</span>
         <p class="hint" style="margin:4px 0">${note}</p>
@@ -453,6 +495,14 @@ const actions = {
     const gid = c.classe.groupId;
     await saveChild({ ...c, classe: null }); await leaveGroupIfUnused(gid, c.id); render();
   },
+  async joinSame() {
+    const c = active(); const j = S.join; if (!j) return;
+    const r = await B.requestJoin(j.g.code, labelFor({ ...c, initiale: j.init }), kidKey(c.prenom, j.init));
+    await saveChild({ ...c, initiale: j.init, classe: { groupId: r.groupId, code: r.code, pending: true } });
+    S.join = null; render(); toast('Demande envoyée au premier parent inscrit pour cet enfant.');
+  },
+  joinOther() { const j = S.join; if (!j) return; j.step = 'letters'; j.n = j.init.length <= 1 ? 3 : j.init.length + 2; setError(''); render(); },
+  joinCancel() { S.join = null; setError(''); render(); },
   async checkJoin() { const c = active(); await checkPending(c, false); },
   async cancelJoin() {
     const c = active(); const gid = c.classe.groupId;
@@ -544,7 +594,7 @@ $app.addEventListener('submit', async (e) => {
       S.modal = null; setError(''); render();
     } else if (kind === 'child') {
       const prenom = f.querySelector('#c-prenom').value.trim();
-      const initiale = f.querySelector('#c-init').value.trim().charAt(0).toUpperCase();
+      const initiale = fmtInit(f.querySelector('#c-init').value.replace(/[^\p{L}]/gu, '').slice(0, 3) || '');
       const niveau = f.querySelector('#c-niveau').value;
       const avatar = f.querySelector('input[name=avatar]:checked')?.value || AVATARS[0];
       if (!prenom || !initiale) return;
@@ -575,15 +625,18 @@ $app.addEventListener('submit', async (e) => {
     } else if (kind === 'joinClass') {
       const c = active();
       try {
-        const r = await B.requestJoin(f.querySelector('#g-code').value, labelFor(c), childKeyOf(c));
-        if (r.pending) {
-          await saveChild({ ...c, classe: { groupId: r.groupId, code: r.code, pending: true } });
-          setError(''); render(); toast('Demande envoyée : un parent du groupe doit l\'accepter.');
-        } else {
-          if (r.niveau !== c.niveau) throw new Error(`Ce groupe est en ${r.niveau}, alors que ${c.prenom} est en ${c.niveau}.`);
-          await saveChild({ ...c, classe: r }); setError(''); render(); toast('Groupe rejoint ✅');
-        }
+        const g = await B.findGroup(f.querySelector('#g-code').value);
+        if (g.niveau && g.niveau !== c.niveau) throw new Error(`Ce groupe est en ${g.niveau}, alors que ${c.prenom} est en ${c.niveau}.`);
+        await startJoin(c, g, c.initiale);
       } catch (err) { setError(frError(err), 'join'); render(); }
+    } else if (kind === 'joinLetters') {
+      const c = active(); const j = S.join; if (!j) return;
+      const letters = f.querySelector('#g-let').value.trim().replace(/[^\p{L}]/gu, '');
+      if (letters.length < 2 || kidKey(c.prenom, letters) === kidKey(c.prenom, j.init)) {
+        setError(`Écrivez les ${j.n} premières lettres du nom de famille.`, 'letters'); render(); return;
+      }
+      try { await startJoin(c, j.g, fmtInit(letters)); }
+      catch (err) { setError(frError(err), 'letters'); render(); }
     }
   } catch (err) { S.busy = false; toast(frError(err)); render(); }
 });

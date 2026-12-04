@@ -11,7 +11,7 @@ function newCode() {
 }
 
 // j***@gmail.com : permet de reconnaître une personne sans révéler son adresse
-// Clé stable d'un enfant dans un groupe : prénom + initiale, sans accents ni espaces
+// Clé stable d'un enfant dans un groupe : prénom + initiale (ou 3 premières lettres du nom), sans accents ni espaces
 export function kidKey(prenom, initiale) {
   const n = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   return `${n(prenom)}-${n(initiale)}`;
@@ -122,12 +122,32 @@ async function firebaseBackend(cfg) {
       }
       const gref = fs.doc(fs.collection(db, 'classGroups'));
       await fs.setDoc(gref, { niveau, enseignant, ecole, annee, code, createdBy: uid(), createdAt: Date.now() });
-      await fs.setDoc(fs.doc(db, 'classCodes', code), { groupId: gref.id, createdBy: uid() });
+      await fs.setDoc(fs.doc(db, 'classCodes', code), { groupId: gref.id, createdBy: uid(), niveau });
       await fs.setDoc(gdoc(gref.id, 'members', uid()), { code, joinedAt: Date.now(), label, childKey, role: 'admin' });
       await this.ensureKid(gref.id);
       return { groupId: gref.id, code, niveau, enseignant, ecole, annee, pending: false };
     },
-    // Demande à rejoindre : un parent déjà membre doit accepter
+    // Retrouve un groupe à partir de son code (sans y entrer)
+    async findGroup(codeRaw) {
+      const code = codeRaw.trim().toUpperCase();
+      const c = await fs.getDoc(fs.doc(db, 'classCodes', code));
+      if (!c.exists()) throw new Error('Code introuvable. Vérifiez-le auprès de l\'autre parent.');
+      return { groupId: c.data().groupId, code, niveau: c.data().niveau || null };
+    },
+    // Un enfant (prénom + initiale) est-il déjà inscrit dans ce groupe ?
+    async kidExists(gid, key) {
+      const k = await fs.getDoc(gdoc(gid, 'kids', key));
+      return k.exists();
+    },
+    // Premier parent à inscrire cet enfant : entrée directe, sans validation
+    async joinNew(gid, code, label, childKey) {
+      const batch = fs.writeBatch(db);
+      batch.set(gdoc(gid, 'members', uid()), { code, joinedAt: Date.now(), label, childKey, role: 'member' });
+      batch.set(gdoc(gid, 'kids', childKey), { ownerUid: uid(), createdAt: Date.now() });
+      await batch.commit();
+      return this.checkJoin(gid);
+    },
+    // Demande à rejoindre pour un enfant déjà inscrit : son premier parent doit accepter
     async requestJoin(codeRaw, label, childKey) {
       const code = codeRaw.trim().toUpperCase();
       const c = await fs.getDoc(fs.doc(db, 'classCodes', code));
@@ -244,17 +264,31 @@ function localBackend() {
     },
     async deleteChild(id) { const d = load(); d.children = (d.children || []).filter((c) => c.id !== id); save(d); },
 
-    async createGroup({ niveau, enseignant, ecole, annee, label }) {
+    async createGroup({ niveau, enseignant, ecole, annee, label, childKey }) {
       const d = load(); d.groups = d.groups || {};
       let code = newCode(); while (d.groups[code]) code = newCode();
       const g = { groupId: rid(), code, niveau, enseignant, ecole, annee, pending: false,
-        members: [{ uid: 'local', label, joinedAt: Date.now(), role: 'admin' }] };
+        members: [{ uid: 'local', label, childKey, joinedAt: Date.now(), role: 'admin' }] };
       d.groups[code] = g; save(d); return { ...g, members: undefined };
     },
-    async requestJoin(codeRaw) {
-      const d = load(); const g = (d.groups || {})[codeRaw.trim().toUpperCase()];
+    async findGroup(codeRaw) {
+      const g = (load().groups || {})[codeRaw.trim().toUpperCase()];
       if (!g) throw new Error('Code introuvable (en mode test, seuls les codes créés sur cet appareil existent).');
-      return { ...g, members: undefined, pending: false };
+      return { groupId: g.groupId, code: g.code, niveau: g.niveau };
+    },
+    async kidExists(gid, key) {
+      const g = Object.values(load().groups || {}).find((x) => x.groupId === gid);
+      return !!g && g.members.some((m) => m.childKey === key);
+    },
+    async joinNew(gid, code, label, childKey) {
+      const d = load(); const g = Object.values(d.groups || {}).find((x) => x.groupId === gid);
+      g.members.push({ uid: 'local-' + rid(), label, childKey, joinedAt: Date.now(), role: 'member' });
+      save(d); return { ...g, members: undefined, pending: false };
+    },
+    async requestJoin(codeRaw) {
+      const g = (load().groups || {})[codeRaw.trim().toUpperCase()];
+      if (!g) throw new Error('Code introuvable (en mode test, seuls les codes créés sur cet appareil existent).');
+      return { groupId: g.groupId, code: g.code, pending: true };
     },
     async checkJoin(gid) {
       const g = Object.values(load().groups || {}).find((x) => x.groupId === gid);

@@ -43,9 +43,14 @@ service cloud.firestore {
 
       match /members/{uid} {
         allow read: if signedIn() && (request.auth.uid == uid || isMember(gid));
-        // Le créateur s'ajoute lui-même ; sinon un membre accepte une demande en attente
+        // Le créateur s'ajoute lui-même ; le premier parent d'un enfant entre directement ;
+        // pour un enfant déjà inscrit, le parent référent accepte une demande en attente
         allow create: if verified() && request.resource.data.code == get(grp(gid)).data.code && (
           (request.auth.uid == uid && get(grp(gid)).data.createdBy == uid)
+          || (request.auth.uid == uid && request.resource.data.role == 'member'
+              && request.resource.data.childKey is string
+              && request.resource.data.childKey.matches('^[a-z0-9]+-[a-z0-9]*$')
+              && !exists(/databases/$(database)/documents/classGroups/$(gid)/kids/$(request.resource.data.childKey)))
           || (isMember(gid) && exists(/databases/$(database)/documents/classGroups/$(gid)/pending/$(uid))
               && canDecide(gid, uid)
               && request.resource.data.childKey == get(/databases/$(database)/documents/classGroups/$(gid)/pending/$(uid)).data.childKey
@@ -68,10 +73,13 @@ service cloud.firestore {
 
       // Référent d'un enfant dans le groupe : le premier parent inscrit pour ce prénom + initiale
       match /kids/{key} {
-        allow read: if isMember(gid);
-        allow create: if verified() && isMember(gid)
+        // Savoir si un enfant existe déjà (get seulement, jamais de liste) : permet de poser la question « est-ce le même enfant ? »
+        allow get: if verified();
+        allow list: if isMember(gid);
+        allow create: if verified()
           && request.resource.data.ownerUid == request.auth.uid
-          && get(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid)).data.childKey == key;
+          && existsAfter(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid))
+          && getAfter(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid)).data.childKey == key;
         allow delete: if signedIn() && (resource.data.ownerUid == request.auth.uid || get(grp(gid)).data.createdBy == request.auth.uid);
         allow update: if false;
       }
