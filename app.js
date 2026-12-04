@@ -104,6 +104,12 @@ const needsNom = (c) => fmtInit(c.initiale).length < 2;
 const nextAvatar = () => AVATARS.find((a) => !S.children.some((k) => k.avatar === a)) || AVATARS[0];
 const needsVerify = () => B.mode === 'firebase' && S.user && !S.user.verified;
 
+// Compte direction : reconnu côté serveur (adresses listées dans config/roles), seulement si l'adresse est vérifiée et qu'aucun rôle n'est encore choisi
+async function checkDirection() {
+  if (S.profile?.role || !S.user?.verified || !isTeacherMail()) return;
+  try { if (await B.isDirection()) { await B.saveProfile({ role: 'direction' }); S.profile = { ...S.profile, role: 'direction' }; } } catch { /* sans gravité */ }
+}
+
 /* ================================================================ démarrage */
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -126,9 +132,7 @@ async function boot() {
       } catch (e) { toast('Lecture impossible : ' + frError(e)); S.children = []; S.profile = S.profile || {}; }
       try { S.isAdmin = !S.testMode && !!user.email && ADMIN_HASHES.includes(await sha256(user.email.toLowerCase())); } catch { /* sans gravité */ }
       // Compte direction : reconnu côté serveur (liste d'adresses dans la base), jamais dans le code
-      if (!S.profile?.role && isTeacherMail() && user.verified) {
-        try { if (await B.isDirection()) { await B.saveProfile({ role: 'direction' }); S.profile = { ...S.profile, role: 'direction' }; } } catch { /* sans gravité */ }
-      }
+      await checkDirection();
       const saved = localStorage.getItem('mc_active');
       S.activeId = S.children.find((c) => c.id === saved)?.id || S.children[0]?.id || null;
     } else { S.children = []; S.profile = null; S.activeId = null; S.groups = {}; }
@@ -911,7 +915,7 @@ const actions = {
   },
   async logout() { if (S.testMode) return actions.testOff(); await B.logout(); },
   async verifyCheck() {
-    S.user = await B.refreshUser(); render();
+    S.user = await B.refreshUser(); await checkDirection(); render();
     if (needsVerify()) toast('Adresse pas encore confirmée. Regardez dans vos spams, puis réessayez.');
     else toast('Adresse vérifiée ✅');
   },
