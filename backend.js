@@ -513,7 +513,7 @@ function seedTest() {
     d.teachers.push(t);
     const tg = {}; let famDone = 0;
     cl.niveaux.forEach((lv, li) => {
-      const hasTest = (cl.id === 'Mixte' && lv === 'CM2') || cl.id === 'CE1';
+      const hasTest = (cl.id === 'Mixte' && lv === 'CM1') || cl.id === 'CE1';
       const per = 20 / cl.niveaux.length - (hasTest ? 1 : 0); const used = new Set();
       const g = { groupId: `g-${cl.id}-${lv}`, code: `T${cl.id.slice(0, 2).toUpperCase()}${lv.slice(-2)}${li}`.slice(0, 6).toUpperCase(), niveau: lv, enseignant: `${genre} Test`, teacherId: t.id, annee, pending: false, pendingList: [],
         members: [{ uid: 'prof' + cl.id, label: `${genre} Test (enseignant)`, childKey: '', joinedAt: now, role: 'teacher' }] };
@@ -529,7 +529,7 @@ function seedTest() {
         if (uidK === 'fam' + cl.id) mine.push(child(pre, fam, lv, AV[k % AV.length], null));
       });
       // Selman TEST (CM2) dans la classe CM1-CM2, Jandal TEST (CE1) dans la classe de CE1 seul : papa et maman sont parents des deux
-      if (cl.id === 'Mixte' && lv === 'CM2') ['papa', 'maman'].forEach((u) => g.members.push({ uid: u, label: `${u === 'papa' ? 'Papa' : 'Maman'} de Selman Tes.`, childKey: selKey, joinedAt: now, role: 'member' }));
+      if (cl.id === 'Mixte' && lv === 'CM1') ['papa', 'maman'].forEach((u) => g.members.push({ uid: u, label: `${u === 'papa' ? 'Papa' : 'Maman'} de Selman Tes.`, childKey: selKey, joinedAt: now, role: 'member' }));
       if (cl.id === 'CE1') ['papa', 'maman'].forEach((u) => g.members.push({ uid: u, label: `${u === 'papa' ? 'Papa' : 'Maman'} de Jandal Tes.`, childKey: janKey, joinedAt: now, role: 'member' }));
       d.groups[g.code] = g; tg[`${annee}_${lv}`] = { groupId: g.groupId, code: g.code };
       mine.forEach((c) => { c.classe = gInfo(g); });
@@ -539,7 +539,7 @@ function seedTest() {
     d.accts['prof' + cl.id] = { profile: { role: 'enseignant', prenom: cName(cl), teacher: { id: t.id, genre, nom: 'Test', prenom: cName(cl), niveaux: cl.niveaux }, teacherGroups: tg }, children: [] };
   });
   const gOf = (id, lv) => Object.values(d.groups).find((g) => g.groupId === `g-${id}-${lv}`);
-  const mk = () => [child('Selman', 'Tes', 'CM2', '🦊', gInfo(gOf('Mixte', 'CM2'))), child('Jandal', 'Tes', 'CE1', '🐼', gInfo(gOf('CE1', 'CE1')))];
+  const mk = () => [child('Selman', 'Tes', 'CM1', '🦊', gInfo(gOf('Mixte', 'CM1'))), child('Jandal', 'Tes', 'CE1', '🐼', gInfo(gOf('CE1', 'CE1')))];
   d.accts.papa = { profile: { role: 'papa', prenom: 'Khalid' }, children: mk() };
   d.accts.maman = { profile: { role: 'maman', prenom: 'Maman Test' }, children: mk() };
   d.accts.direction = { profile: { role: 'direction' }, children: [] };

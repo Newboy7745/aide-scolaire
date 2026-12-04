@@ -130,7 +130,7 @@ async function boot() {
         S.profile = await B.getProfile();
         S.children = await B.listChildren();
       } catch (e) { toast('Lecture impossible : ' + frError(e)); S.children = []; S.profile = S.profile || {}; }
-      try { S.isAdmin = !S.testMode && !!user.email && ADMIN_HASHES.includes(await sha256(user.email.toLowerCase())); } catch { /* sans gravité */ }
+      try { S.isAdmin = !S.testMode && !!user.email && user.verified && ADMIN_HASHES.includes(await sha256(user.email.toLowerCase())); } catch { /* sans gravité */ }
       // Compte direction : reconnu côté serveur (liste d'adresses dans la base), jamais dans le code
       await checkDirection();
       const saved = localStorage.getItem('mc_active');
@@ -211,14 +211,61 @@ function teacherSetupView() {
 
 function staffShell() {
   const dir = S.profile.role === 'direction';
-  const tabs = dir ? [['ecole', '🏫', 'École'], ['profil', '⚙️', 'Profil']] : [['classe', '👥', 'Ma classe'], ['profil', '⚙️', 'Profil']];
+  const tabs = dir ? [['ecole', '🏫', 'École'], ['profil', '⚙️', 'Profil']] : [['classe', '👥', 'Ma classe'], ['matieres', '📚', 'Matières'], ['devoirs', '📝', 'Devoirs'], ['profil', '⚙️', 'Profil']];
   const tab = tabs.some((t) => t[0] === S.tab) ? S.tab : tabs[0][0];
   const t = S.profile.teacher;
+  const sub = tab === 'matieres' && S.subject ? SUBJECTS.find((x) => x.id === S.subject) : null;
   const head = tab === 'profil' ? `<h1>Profil</h1><p class="sub">${esc(S.profile.prenom || S.user.email || '')}</p>`
-    : dir ? '<h1>École</h1><p class="sub">Compte direction</p>' : `<h1>Ma classe</h1><p class="sub">${esc(teacherName(t))} · ${esc(t.niveaux.join(', '))}</p>`;
-  const body = tab === 'profil' ? staffProfileView() : dir ? directionView() : teacherClasseView();
+    : dir ? '<h1>École</h1><p class="sub">Compte direction</p>'
+    : sub ? `<button class="back" data-a="back">← Retour</button><h1>${sub.emoji} ${esc(sub.nom)}</h1><p class="sub">${esc(teacherName(t))}</p>`
+    : tab === 'matieres' ? `<h1>Matières</h1><p class="sub">${esc(teacherName(t))} · ${esc(t.niveaux.join(', '))}</p>`
+    : tab === 'devoirs' ? `<h1>Devoirs</h1><p class="sub">${esc(teacherName(t))}</p>`
+    : `<h1>Ma classe</h1><p class="sub">${esc(teacherName(t))} · ${esc(t.niveaux.join(', '))}</p>`;
+  const body = tab === 'profil' ? staffProfileView() : dir ? directionView() : tab === 'matieres' ? teacherMatieres() : tab === 'devoirs' ? teacherDevoirs() : teacherClasseView();
   const nav = tabs.map(([id, ic, lb]) => `<button class="${tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span>${lb}</button>`).join('');
   return `<header class="top">${headBtns()}${head}</header><main class="main">${testBanner()}${needsVerify() ? verifyBanner() : ''}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
+}
+
+const teacherGroupList = () => Object.entries(S.profile?.teacherGroups || {}).filter(([k]) => k.startsWith(curYear + '_'))
+  .map(([k, g]) => ({ gid: g.groupId, niveau: k.split('_')[1], code: g.code })).sort((a, b) => NIVEAUX.indexOf(a.niveau) - NIVEAUX.indexOf(b.niveau));
+
+async function loadRoster(gid) {
+  S.rosters = S.rosters || {};
+  if (S.rosters[gid]) return;
+  S.rosters[gid] = 'loading';
+  try { S.rosters[gid] = await B.listRoster(gid); } catch { S.rosters[gid] = []; }
+  render();
+}
+function rosterBlock(g) {
+  if (!S.rosters || S.rosters[g.gid] === undefined) loadRoster(g.gid);
+  const list = S.rosters && Array.isArray(S.rosters[g.gid]) ? S.rosters[g.gid] : null;
+  return `<details class="card"><summary><b>Élèves de ${esc(g.niveau)}${list ? ' (' + list.length + ')' : ''}</b></summary>
+    ${list ? (list.length ? `<ol class="roster">${list.map((k) => `<li>${esc(k.name)}</li>`).join('')}</ol>` : '<p class="muted">Aucun élève inscrit pour le moment.</p>') : '<p class="muted">Chargement…</p>'}
+    <p class="hint">Les élèves apparaissent quand leur parent rejoint le groupe, dans l'ordre alphabétique des prénoms.</p></details>`;
+}
+function teacherMatieres() {
+  const groups = teacherGroupList();
+  if (!groups.length) return '<div class="card"><p class="muted">Ouvrez d\'abord le groupe de votre classe dans l\'onglet « Ma classe ».</p></div>';
+  const g = groups.find((x) => x.gid === S.tg) || groups[0];
+  const chips = groups.length > 1 ? `<div class="chips">${groups.map((x) => `<button class="chip ${x.gid === g.gid ? 'on' : ''}" data-a="tgSwitch" data-id="${esc(x.gid)}">${esc(x.niveau)}</button>`).join('')}</div>` : '';
+  if (S.contents[cKey(g.gid)] === undefined) loadContents(g.gid);
+  const all = Array.isArray(S.contents[cKey(g.gid)]) ? S.contents[cKey(g.gid)] : [];
+  if (!S.subject) {
+    return `${chips}<div class="grid">${SUBJECTS.map((x) => { const n = all.filter((c) => c.matiere === x.id).length;
+      return `<button class="subject" style="--c:${x.couleur}" data-a="openSubject" data-id="${x.id}"><span class="em">${x.emoji}</span><b>${esc(x.nom)}</b><span>${n} contenu${n > 1 ? 's' : ''}</span></button>`; }).join('')}</div>`;
+  }
+  const sub = SUBJECTS.find((x) => x.id === S.subject);
+  const mine = all.filter((c) => c.matiere === sub.id);
+  const doms = domainesPour(sub, g.niveau);
+  return `${chips}<div class="section-title">Contenus de ${esc(g.niveau)}</div>
+    ${mine.map(contentRow).join('') || '<div class="card"><p class="muted">Aucun contenu pour le moment.</p></div>'}
+    ${importButton(`data-gid="${esc(g.gid)}" data-n="${esc(g.niveau)}" data-mat="${esc(sub.id)}" data-label="${esc(teacherName(S.profile.teacher))} (enseignant)"`)}
+    <div class="section-title">Domaines de ${esc(g.niveau)}</div>
+    ${doms.map((d) => { const n = mine.filter((x) => x.domaine === d.nom).length; return `<div class="card dom" style="--c:${sub.couleur}"><div class="dot"></div><div class="grow"><b>${esc(d.nom)}</b><p class="muted">${n ? n + ' contenu' + (n > 1 ? 's' : '') : 'Aucun contenu pour le moment'}</p></div><span class="badge">${n}</span></div>`; }).join('')}`;
+}
+function teacherDevoirs() {
+  return `<div class="card empty"><div class="big">📝</div><h3>Les devoirs arrivent bientôt</h3>
+    <p class="muted">Vous pourrez ici donner les devoirs de votre classe ou d'élèves précis, et suivre ce qui a été fait.</p></div>`;
 }
 
 function teacherContents(g, n) {
@@ -234,6 +281,7 @@ function teacherClasseView() {
     return g ? `<div class="card"><h3>Groupe ${esc(n)}</h3><div class="code">${esc(g.code)}</div>
         <p class="hint">Donnez ce code aux parents de la classe de ${esc(n)}. Ils entreront dans le groupe de votre classe.</p>
         <button class="btn" data-a="teacherShare" data-n="${esc(n)}">📤 Envoyer le code</button>
+        ${rosterBlock({ gid: g.groupId, niveau: n })}
         ${teacherContents(g, n)}</div>`
       : `<div class="card"><h3>Groupe ${esc(n)}</h3><p class="muted">Pas encore ouvert pour l'année ${esc(curYear)}.</p>
         <button class="btn" data-a="teacherOpen" data-n="${esc(n)}" ${needsVerify() ? 'disabled' : ''}>Ouvrir le groupe ${esc(n)}</button></div>`;
@@ -920,6 +968,7 @@ const actions = {
     else toast('Adresse vérifiée ✅');
   },
   async verifyResend() { await sendVerify(); },
+  tgSwitch(t) { S.tg = t.dataset.id; render(); },
   switch(t) { S.activeId = t.dataset.id; localStorage.setItem('mc_active', S.activeId); S.subject = null; render(); },
   tab(t) {
     S.tab = t.dataset.id; S.subject = null; setError(''); render(); window.scrollTo(0, 0);
