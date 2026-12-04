@@ -122,7 +122,7 @@ input:focus, select:focus { outline: none; border-color: var(--navy2); }
 
 /* ----- fenêtre modale ----- */
 .overlay { position: fixed; inset: 0; background: rgba(10, 25, 45, .5); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
-.sheet { background: #fff; width: 100%; max-width: 560px; border-radius: 24px 24px 0 0; padding: 20px 18px calc(22px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
+.sheet { position: relative; background: #fff; width: 100%; max-width: 560px; border-radius: 24px 24px 0 0; padding: 20px 18px calc(22px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
 .sheet h2 { color: var(--navy); font-size: 20px; margin-bottom: 4px; }
 
 .banner { background: #FFF6DD; border: 2px solid #F1D27A; border-radius: var(--radius); padding: 14px; margin-bottom: 14px; }
@@ -167,3 +167,22 @@ input:focus, select:focus { outline: none; border-color: var(--navy2); }
 .lvls { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
 .lvls label { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; background: #fff; border: 2px solid #D7E1EE; border-radius: 12px; font-weight: 700; color: var(--navy); }
 .lvls input { width: auto; margin: 0; }
+
+/* croix de fermeture des fenêtres */
+.xbtn { position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: #EEF2F8; color: var(--navy); font-size: 18px; font-weight: 800; cursor: pointer; line-height: 1; display: flex; align-items: center; justify-content: center; }
+.xbtn:hover { background: #DDE6F2; }
+.sheet h2 { padding-right: 46px; }
+/* cloche : actions à faire et nouveautés */
+.top { position: relative; }
+.top h1 { padding-right: 56px; }
+.bellbtn { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.18); color: #fff; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.bellbtn .badge { position: absolute; top: -2px; right: -2px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--gold); color: var(--navy); font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.nav button { position: relative; }
+.nav .bell { position: absolute; top: 4px; left: calc(50% + 6px); font-size: 11px; line-height: 1; background: var(--gold); border-radius: 50%; width: 19px; height: 19px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #fff; animation: ring 2.4s ease-in-out infinite; transform-origin: 50% 10%; }
+.nav .bell[hidden], .bellbtn .badge[hidden] { display: none; }
+@keyframes ring { 0%, 70%, 100% { transform: rotate(0); } 75% { transform: rotate(14deg); } 80% { transform: rotate(-12deg); } 85% { transform: rotate(8deg); } 90% { transform: rotate(-6deg); } }
+.notif { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 6px 0; background: #F4F7FB; border-radius: 14px; font-size: 14px; }
+.notif.todo { background: var(--gold-soft); }
+.notif.new { box-shadow: inset 4px 0 0 var(--gold); }
+.notif .ni { font-size: 20px; }
+.notif .muted { display: block; font-size: 12px; margin-top: 2px; }

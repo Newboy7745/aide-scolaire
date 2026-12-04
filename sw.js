@@ -1,5 +1,5 @@
 // Service worker : permet l'installation et l'ouverture hors connexion
-const V = 'aide-scolaire-v10';
+const V = 'aide-scolaire-v11';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'backend.js',
   'firebase-config.js', 'manifest.json', 'icon-v2-192.png', 'icon-v2-512.png', 'logo-texte.png', 'apple-touch-icon-v2.png'];
 

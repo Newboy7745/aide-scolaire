@@ -161,6 +161,21 @@ async function firebaseBackend(cfg) {
         throw e;
       }
     },
+    // Fil du groupe : nouveaux documents ajoutés par les parents (alimenté aux étapes suivantes)
+    async listFeed(gid) {
+      const q = fs.query(fs.collection(db, 'classGroups', gid, 'feed'), fs.orderBy('createdAt', 'desc'), fs.limit(20));
+      return (await fs.getDocs(q)).docs.map((d) => ({ id: d.id, gid, ...d.data() }));
+    },
+    async postFeed(gid, { title, label }) {
+      await fs.addDoc(fs.collection(db, 'classGroups', gid, 'feed'), { type: 'doc', title, label, authorUid: uid(), createdAt: Date.now() });
+    },
+    // Notifications personnelles (privées)
+    async listNotifs() {
+      const q = fs.query(fs.collection(db, 'users', uid(), 'notifications'), fs.orderBy('createdAt', 'desc'), fs.limit(30));
+      return (await fs.getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+    async addNotif(item) { await fs.addDoc(fs.collection(db, 'users', uid(), 'notifications'), { ...item, createdAt: Date.now() }); },
+
     // Retrouve un groupe à partir de son code (sans y entrer)
     async findGroup(codeRaw) {
       const code = codeRaw.trim().toUpperCase();
@@ -285,6 +300,10 @@ function localBackend() {
     },
     async deleteChild(id) { const d = load(); d.children = (d.children || []).filter((c) => c.id !== id); save(d); },
 
+    async listFeed() { return []; },
+    async postFeed() {},
+    async listNotifs() { return (load().notifs || []).sort((a, b) => b.createdAt - a.createdAt); },
+    async addNotif(item) { const d = load(); d.notifs = d.notifs || []; d.notifs.push({ id: rid(), ...item, createdAt: Date.now() }); save(d); },
     async listTeachers() { return (load().teachers || []).sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr')); },
     async registerTeacher({ genre, nom, prenom, niveaux }) {
       const d = load(); d.teachers = d.teachers || [];

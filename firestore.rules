@@ -90,6 +90,16 @@ service cloud.firestore {
         allow update: if false;
       }
 
+      // Fil du groupe : nouveaux documents, visible des seuls membres
+      match /feed/{fid} {
+        allow read: if isMember(gid);
+        allow create: if verified() && isMember(gid)
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.label == get(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid)).data.label
+          && request.resource.data.title is string && request.resource.data.title.size() <= 120;
+        allow update, delete: if false;
+      }
+
       // Référent d'un enfant dans le groupe : le premier parent inscrit pour ce prénom + initiale
       match /kids/{key} {
         // Savoir si un enfant existe déjà (get seulement, jamais de liste) : permet de poser la question « est-ce le même enfant ? »

@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const S = {
   ready: false, user: null, profile: null, children: [], activeId: null,
   tab: 'home', subject: null, modal: null, error: '', errorFor: '', notice: '', busy: false,
-  join: null, teachers: null, mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
+  join: null, teachers: null, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
 };
 let B, FB, LB;
 let deferredPrompt = null;
@@ -44,6 +44,48 @@ async function sendVerify() {
   } catch (e) { S.vErr = frError(e); }
   S.vBusy = false; render();
 }
+// ---------- cloche : actions à faire + nouveautés (sans notification push) ----------
+const seenAt = () => S.profile?.notifSeen || 0;
+function alertList() {
+  const out = [];
+  if (needsVerify()) out.push({ id: 'verify', ic: '✉️', text: 'Confirmez votre adresse mail pour utiliser les groupes de classe.', go: 'classe' });
+  S.children.forEach((c) => {
+    if (needsNom(c)) out.push({ id: 'nom-' + c.id, ic: '✏️', text: `Complétez le nom de famille de ${c.prenom}.`, go: 'profil', child: c.id });
+    if (c.anneeScolaire !== curYear) out.push({ id: 'year-' + c.id, ic: '🎓', text: `Nouvelle année scolaire : ${c.prenom} change-t-il de niveau ?`, go: 'home', child: c.id });
+    if (c.classe && !c.classe.pending) {
+      (S.groups[c.classe.groupId]?.pending || []).forEach((p) => out.push({ id: 'req-' + p.uid, ic: '👥', text: `${p.label} demande à rejoindre le groupe de ${c.prenom}.`, go: 'classe', child: c.id }));
+    }
+  });
+  return out;
+}
+const newsList = () => [
+  ...S.feed.filter((f) => f.authorUid !== S.user?.uid).map((f) => ({ id: 'f-' + f.id, ic: '📄', text: `Nouveau document : ${f.title} (${f.label})`, at: f.createdAt, go: 'home', doc: true })),
+  ...S.events.map((e) => ({ id: 'e-' + e.id, ic: e.ic || '🔔', text: e.text, at: e.createdAt, go: e.go || 'classe' })),
+].sort((a, b) => b.at - a.at);
+const unreadNews = () => newsList().filter((n) => n.at > seenAt());
+function badgeCounts() {
+  const by = { home: 0, devoirs: 0, classe: 0, profil: 0 };
+  const acts = alertList(); acts.forEach((a) => { by[a.go]++; });
+  const un = unreadNews(); un.forEach((n) => { if (n.doc) by.home++; });
+  return { by, total: acts.length + un.length };
+}
+function paintBadges() {
+  const { by, total } = badgeCounts();
+  document.querySelectorAll('.nav [data-a=tab]').forEach((b) => { const el = b.querySelector('.bell'); if (el) el.hidden = !by[b.dataset.id]; });
+  const bb = document.querySelector('.bellbtn .badge'); if (bb) { bb.textContent = total; bb.hidden = !total; }
+}
+async function refreshAlerts() {
+  if (!S.user || !S.ready || !S.profile) return;
+  try {
+    const gids = [...new Set(S.children.filter((c) => c.classe && !c.classe.pending).map((c) => c.classe.groupId))];
+    await Promise.all(gids.map(async (gid) => {
+      try { S.groups[gid] = { ...(S.groups[gid] || {}), pending: await B.listPending(gid) }; } catch { /* sans gravité */ }
+    }));
+    S.feed = (await Promise.all(gids.map((gid) => B.listFeed(gid).catch(() => [])))).flat().sort((a, b) => b.createdAt - a.createdAt);
+    S.events = await B.listNotifs().catch(() => []);
+  } catch { /* sans gravité */ }
+  paintBadges();
+}
 const fmtPrenom = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 const fmtInit = (x) => { x = String(x || '').trim(); return x ? x.charAt(0).toUpperCase() + x.slice(1).toLowerCase() : ''; };
 const childTag = (c) => `${c.prenom}${c.initiale ? ' ' + fmtInit(c.initiale) + '.' : ''}`;
@@ -72,7 +114,7 @@ async function boot() {
       const saved = localStorage.getItem('mc_active');
       S.activeId = S.children.find((c) => c.id === saved)?.id || S.children[0]?.id || null;
     } else { S.children = []; S.profile = null; S.activeId = null; S.groups = {}; }
-    S.ready = true; S.tab = 'home'; S.subject = null; S.modal = null; render();
+    S.ready = true; S.tab = 'home'; S.subject = null; S.modal = null; render(); refreshAlerts();
   };
   LB.onAuth(handler(LB));
   if (FB) FB.onAuth(handler(FB));
@@ -222,8 +264,9 @@ function shellView() {
   const chips = S.children.length > 1 || S.tab !== 'profil'
     ? `<div class="chips">${S.children.map((k) => `<button class="chip ${k.id === c.id ? 'on' : ''}" data-a="switch" data-id="${k.id}">${esc(k.avatar || '🙂')} ${esc(k.prenom)}</button>`).join('')}</div>` : '';
   const nav = [['home', '🏠', 'Accueil'], ['devoirs', '📝', 'Devoirs'], ['classe', '👥', 'Classe'], ['profil', '⚙️', 'Profil']]
-    .map(([id, ic, lb]) => `<button class="${S.tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span>${lb}</button>`).join('');
-  return `<header class="top">${head}${S.tab === 'profil' ? '' : chips}</header>
+    .map(([id, ic, lb]) => `<button class="${S.tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span><span class="bell" ${badgeCounts().by[id] ? '' : 'hidden'}>🔔</span>${lb}</button>`).join('');
+  const tot = badgeCounts().total;
+  return `<header class="top"><button class="bellbtn" data-a="notifs" aria-label="Notifications">🔔<span class="badge" ${tot ? '' : 'hidden'}>${tot}</span></button>${head}${S.tab === 'profil' ? '' : chips}</header>
     <main class="main">${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
 }
 
@@ -412,6 +455,7 @@ async function checkPending(c, silent) {
     toast(`Ce groupe est en ${g.niveau}, alors que ${c.prenom} est en ${c.niveau}.`); return;
   }
   await saveChild({ ...c, classe: g }); render(); toast('Demande acceptée ✅');
+  try { await B.addNotif({ ic: '✅', text: `Votre demande pour ${c.prenom} a été acceptée : vous êtes dans le groupe ${groupLabel(g)}.`, go: 'classe' }); S.events = await B.listNotifs(); paintBadges(); } catch { /* sans gravité */ }
 }
 
 /* ---------- profil ---------- */
@@ -444,6 +488,14 @@ function modalView() {
       ${c ? `<button class="btn danger" data-a="delChild" data-id="${c.id}">Supprimer cet enfant</button>` : ''}`;
   } else if (m.type === 'role') {
     inner = `<h2>Qui êtes-vous ?</h2>${roleForm(S.profile, true)}`;
+  } else if (m.type === 'notifs') {
+    const acts = alertList(); const news = newsList();
+    inner = `<h2>🔔 Notifications</h2>
+      ${acts.length ? `<div class="section-title">À faire</div>${acts.map((a) => `<div class="notif todo"><span class="ni">${a.ic}</span><div class="grow">${esc(a.text)}</div>
+        <button class="btn small" data-a="notifGo" data-go="${a.go}" data-child="${esc(a.child || '')}">Voir</button></div>`).join('')}` : ''}
+      ${news.length ? `<div class="section-title">Nouveautés</div>${news.map((n) => `<div class="notif ${n.at > (m.seenBefore || 0) ? 'new' : ''}"><span class="ni">${n.ic}</span>
+        <div class="grow">${esc(n.text)}<span class="muted">${esc(fmt(n.at))}</span></div></div>`).join('')}` : ''}
+      ${!acts.length && !news.length ? '<p class="muted" style="margin:14px 0">Rien de nouveau pour le moment.</p>' : ''}`;
   } else if (m.type === 'install') {
     inner = `<h2>📲 Installer l'application</h2>
       ${isIOS() ? `<p class="muted" style="margin-top:8px">Sur iPhone / iPad (dans Safari) :</p>
@@ -454,7 +506,7 @@ function modalView() {
         <li><b>Samsung Internet</b> : menu ☰ puis <b>Ajouter la page à</b> → écran d'accueil.</li></ol>`}
       <button class="btn" data-a="closeModal">Compris</button>`;
   }
-  return `<div class="overlay" data-a="overlay"><div class="sheet">${inner}</div></div>`;
+  return `<div class="overlay" data-a="overlay"><div class="sheet"><button class="xbtn" data-a="closeModal" aria-label="Fermer">✕</button>${inner}</div></div>`;
 }
 
 /* ================================================================ actions */
@@ -508,6 +560,17 @@ const actions = {
   addChild() { setError(''); S.modal = { type: 'child' }; render(); },
   editChild(t) { setError(''); S.modal = { type: 'child', id: t.dataset.id }; render(); },
   editRole() { setError(''); S.modal = { type: 'role' }; render(); },
+  async notifs() {
+    const before = seenAt();
+    S.modal = { type: 'notifs', seenBefore: before }; render();
+    S.profile = { ...S.profile, notifSeen: Date.now() };
+    try { await B.saveProfile({ notifSeen: S.profile.notifSeen }); } catch { /* sans gravité */ }
+    paintBadges();
+  },
+  notifGo(t) {
+    if (t.dataset.child) { S.activeId = t.dataset.child; localStorage.setItem('mc_active', S.activeId); }
+    S.modal = null; S.tab = t.dataset.go || 'home'; S.subject = null; render(); refreshAlerts();
+  },
   closeModal() { S.modal = null; setError(''); render(); },
   overlay(t, e) { if (e.target === t) actions.closeModal(); },
   async delChild(t) {
@@ -709,3 +772,6 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !S.ready || !needsVerify()) return;
   try { S.user = await B.refreshUser(); if (!needsVerify()) { render(); toast('Adresse confirmée ✅'); } } catch { /* sans gravité */ }
 });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshAlerts(); });
+setInterval(() => { if (document.visibilityState === 'visible') refreshAlerts(); }, 120000);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.modal) actions.closeModal(); });
