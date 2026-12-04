@@ -488,19 +488,17 @@ function contentsBlock(sub, c) {
   return `<div class="section-title">Contenus de la classe</div>
     ${mine.map(contentRow).join('') || '<div class="card"><p class="muted">Aucun contenu pour ' + esc(c.niveau) + ' pour le moment.</p></div>'}
     ${others.length ? `<details class="card"><summary><b>Autres niveaux (${others.length})</b></summary>${others.map(contentRow).join('')}</details>` : ''}
-    ${importButton(`data-gid="${esc(gid || '')}" data-n="${esc(c.niveau)}" data-mat="${esc(sub.id)}" data-label="${esc(labelFor(c))}"`)}
-    ${gid ? '' : '<p class="hint">Sans groupe de classe, vos contenus restent privés sur cet appareil.</p>'}`;
+    ${gid ? importButton(`data-gid="${esc(gid)}" data-n="${esc(c.niveau)}" data-mat="${esc(sub.id)}" data-label="${esc(labelFor(c))}"`) : '<p class="hint">Rejoignez d\'abord le groupe de la classe (onglet Classe) pour ajouter des contenus.</p>'}`;
 }
 const ownKids = (gid) => S.children.filter((k) => k.classe && !k.classe.pending && k.classe.groupId === gid);
 function destBlock() {
   const v = IMP.vals; const mine = ownKids(IMP.ctx.gid);
   return `<label>Qui peut le voir ?</label>
     <label class="chk"><input type="radio" name="dest" value="classe" ${v.dest === 'classe' ? 'checked' : ''}> Toute la classe</label>
-    ${mine.length ? `<label class="chk"><input type="radio" name="dest" value="kids" ${v.dest === 'kids' ? 'checked' : ''}> Ma famille${mine.length === 1 ? ` (${esc(childTag(mine[0]))})` : ''}</label>
+    ${mine.length ? `<label class="chk"><input type="radio" name="dest" value="kids" ${v.dest === 'kids' ? 'checked' : ''}> La famille de ${mine.length === 1 ? esc(mine[0].prenom) : 'mes enfants'} (vous et l'autre parent)</label>
     <div id="i-kids-wrap" ${v.dest === 'kids' && mine.length > 1 ? '' : 'hidden'}>
-      ${mine.length > 1 ? mine.map((k) => `<label class="chk"><input type="checkbox" name="kidown" value="${esc(k.id)}" ${v.kidsOwn.includes(k.id) ? 'checked' : ''}> ${esc(childTag(k))}</label>`).join('') : ''}</div>
-    <p class="hint" id="i-kids-hint" ${v.dest === 'kids' ? '' : 'hidden'}>Vous et l'autre parent de l'enfant verrez ce contenu, personne d'autre.</p>` : ''}
-    <label class="chk"><input type="radio" name="dest" value="moi" ${v.dest === 'moi' ? 'checked' : ''}> Moi seulement (sur cet appareil)</label>`;
+      ${mine.length > 1 ? mine.map((k) => `<label class="chk"><input type="checkbox" name="kidown" value="${esc(k.id)}" ${v.kidsOwn.includes(k.id) ? 'checked' : ''}> ${esc(k.prenom)}</label>`).join('') : ''}</div>
+    <p class="hint" id="i-kids-hint" ${v.dest === 'kids' ? '' : 'hidden'}>Vous et l'autre parent de l'enfant verrez ce contenu, personne d'autre.</p>` : ''}`;
 }
 // Enseignant(e) : ses classes, et la liste de ses élèves (par niveau puis ordre alphabétique) pour cocher ceux qui sont concernés
 function teacherDest() {
@@ -570,7 +568,7 @@ async function startImport(files, ctx) {
   const sentence = (t) => { const L = t.replace(/[^\p{L}]/gu, ''); return L && L === L.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; };
   const title = sentence(head || files[0].name.replace(/\.[a-z0-9]+$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[_-]+/g, ' ')).slice(0, 100);
   IMP.pages = r.pages; IMP.notes = r.notes;
-  IMP.vals = { title, kind: guess, matiere: ctx.matiere || 'maths', domaine: '', niveaux: [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: ctx.gid ? 'classe' : 'moi', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
+  IMP.vals = { title, kind: guess, matiere: ctx.matiere || 'maths', domaine: '', niveaux: [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
   S.modal = { type: 'import', stage: 'review' }; render();
 }
 async function saveImport() {
