@@ -155,8 +155,10 @@ async function firebaseBackend(cfg) {
       const gid = c.data().groupId;
       const already = await fs.getDoc(gdoc(gid, 'members', uid()));
       if (already.exists()) return { ...(await this.checkJoin(gid)), pending: false };
+      const kid = await fs.getDoc(gdoc(gid, 'kids', childKey));
+      if (!kid.exists()) { const e = new Error('Cet enfant n\'est plus inscrit dans le groupe.'); e.code = 'kid-gone'; throw e; }
       await fs.setDoc(gdoc(gid, 'pending', uid()), {
-        code, label, childKey, emailMasked: maskEmail(auth.currentUser.email), createdAt: Date.now(),
+        code, label, childKey, ownerUid: kid.data().ownerUid, emailMasked: maskEmail(auth.currentUser.email), createdAt: Date.now(),
       });
       return { groupId: gid, code, pending: true };
     },
@@ -178,26 +180,11 @@ async function firebaseBackend(cfg) {
         if (!k.exists()) await fs.setDoc(gdoc(gid, 'kids', key), { ownerUid: uid(), createdAt: Date.now() });
       } catch { /* pas bloquant */ }
     },
-    async listMembers(gid) {
-      await this.ensureKid(gid);
-      const s = await fs.getDocs(fs.collection(db, 'classGroups', gid, 'members'));
-      return s.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => a.joinedAt - b.joinedAt);
-    },
+    // Chaque parent ne voit que les demandes concernant son propre enfant
     async listPending(gid) {
-      const [s, me] = await Promise.all([
-        fs.getDocs(fs.collection(db, 'classGroups', gid, 'pending')),
-        fs.getDoc(gdoc(gid, 'members', uid())),
-      ]);
-      const admin = me.exists() && me.data().role === 'admin';
-      const list = s.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => a.createdAt - b.createdAt);
-      // Pour chaque demande : l'enfant est-il déjà inscrit par un autre parent ? Si oui, c'est ce parent qui valide.
-      await Promise.all(list.map(async (p) => {
-        const k = p.childKey ? await fs.getDoc(gdoc(gid, 'kids', p.childKey)) : null;
-        p.ownerUid = k && k.exists() ? k.data().ownerUid : null;
-        p.mine = p.ownerUid === uid();
-        p.canApprove = !p.ownerUid || p.mine || admin;
-      }));
-      return list;
+      await this.ensureKid(gid);
+      const s = await fs.getDocs(fs.query(fs.collection(db, 'classGroups', gid, 'pending'), fs.where('ownerUid', '==', uid())));
+      return s.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => a.createdAt - b.createdAt);
     },
     async approve(gid, applicantUid) {
       const p = await fs.getDoc(gdoc(gid, 'pending', applicantUid));

@@ -6,15 +6,6 @@ service cloud.firestore {
     // Adresse mail vérifiée (toujours vrai avec Google ; mail de vérification pour les autres adresses)
     function verified() { return signedIn() && request.auth.token.email_verified == true; }
     function grp(gid) { return /databases/$(database)/documents/classGroups/$(gid); }
-    // Une demande est acceptée par le premier parent inscrit pour cet enfant, ou par l'administrateur ;
-    // si l'enfant n'est encore inscrit par personne, n'importe quel membre peut l'accepter.
-    function canDecide(gid, applicant) {
-      let key = get(/databases/$(database)/documents/classGroups/$(gid)/pending/$(applicant)).data.childKey;
-      let kid = /databases/$(database)/documents/classGroups/$(gid)/kids/$(key);
-      return !exists(kid)
-        || get(kid).data.ownerUid == request.auth.uid
-        || get(grp(gid)).data.createdBy == request.auth.uid;
-    }
     function isMember(gid) {
       return signedIn() && exists(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid));
     }
@@ -42,7 +33,8 @@ service cloud.firestore {
       allow update, delete: if false;
 
       match /members/{uid} {
-        allow read: if signedIn() && (request.auth.uid == uid || isMember(gid));
+        // Chacun ne lit que sa propre fiche de membre : aucune liste d'enfants ni de parents
+        allow read: if signedIn() && request.auth.uid == uid;
         // Le créateur s'ajoute lui-même ; le premier parent d'un enfant entre directement ;
         // pour un enfant déjà inscrit, le parent référent accepte une demande en attente
         allow create: if verified() && request.resource.data.code == get(grp(gid)).data.code && (
@@ -52,7 +44,7 @@ service cloud.firestore {
               && request.resource.data.childKey.matches('^[a-z0-9]+-[a-z0-9]*$')
               && !exists(/databases/$(database)/documents/classGroups/$(gid)/kids/$(request.resource.data.childKey)))
           || (isMember(gid) && exists(/databases/$(database)/documents/classGroups/$(gid)/pending/$(uid))
-              && canDecide(gid, uid)
+              && get(/databases/$(database)/documents/classGroups/$(gid)/pending/$(uid)).data.ownerUid == request.auth.uid
               && request.resource.data.childKey == get(/databases/$(database)/documents/classGroups/$(gid)/pending/$(uid)).data.childKey
               && request.resource.data.label == get(/databases/$(database)/documents/classGroups/$(gid)/pending/$(uid)).data.label)
         );
@@ -61,13 +53,15 @@ service cloud.firestore {
         allow update: if false;
       }
 
-      // Demandes en attente (il faut connaître le code, puis être accepté par un membre)
+      // Demandes en attente : visibles uniquement du demandeur et du premier parent inscrit pour cet enfant
       match /pending/{uid} {
         allow create: if verified() && request.auth.uid == uid
           && request.resource.data.code == get(grp(gid)).data.code
-          && request.resource.data.childKey is string && request.resource.data.childKey.size() > 1;
-        allow read: if signedIn() && (request.auth.uid == uid || isMember(gid));
-        allow delete: if signedIn() && (request.auth.uid == uid || (isMember(gid) && canDecide(gid, uid)));
+          && request.resource.data.childKey is string
+          && exists(/databases/$(database)/documents/classGroups/$(gid)/kids/$(request.resource.data.childKey))
+          && request.resource.data.ownerUid == get(/databases/$(database)/documents/classGroups/$(gid)/kids/$(request.resource.data.childKey)).data.ownerUid;
+        allow read, delete: if signedIn() && (request.auth.uid == uid
+          || (isMember(gid) && resource.data.ownerUid == request.auth.uid));
         allow update: if false;
       }
 
@@ -75,7 +69,7 @@ service cloud.firestore {
       match /kids/{key} {
         // Savoir si un enfant existe déjà (get seulement, jamais de liste) : permet de poser la question « est-ce le même enfant ? »
         allow get: if verified();
-        allow list: if isMember(gid);
+        allow list: if false;
         allow create: if verified()
           && request.resource.data.ownerUid == request.auth.uid
           && existsAfter(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid))
