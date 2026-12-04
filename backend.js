@@ -1,6 +1,7 @@
 // Deux "moteurs" avec la même interface :
 //  - Firebase (Auth + Firestore, forfait gratuit Spark)
 //  - Local (mode test : tout est gardé dans le navigateur, aucune connexion)
+import { anneeScolaire } from './data.js';
 const FB = 'https://www.gstatic.com/firebasejs/11.0.2/';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -293,52 +294,68 @@ function localBackend() {
   const save = (d) => localStorage.setItem(KEY, JSON.stringify(d));
   let cb = () => {};
   const rid = () => Math.random().toString(36).slice(2, 12);
-  const me = { uid: 'local', email: (load().sim === 'enseignant' ? 'test.enseignant@ac-orleans-tours.fr' : load().sim === 'direction' ? 'test.direction@ac-orleans-tours.fr' : ''), name: 'Mode test', verified: true };
+  const acctId = (d) => d.acct || 'solo';
+  // Chaque compte simulé (mode test) a son propre profil, ses enfants et ses notifications ; les groupes et l'annuaire sont communs
+  const A = (d) => { d.accts = d.accts || {}; const k = acctId(d); d.accts[k] = d.accts[k] || {}; return d.accts[k]; };
+  const meFor = (d) => {
+    const k = acctId(d); const def = TEST_ACCTS.find((a) => a.id === k);
+    const email = def?.kind === 'teacher' ? `${k}@ac-orleans-tours.fr` : def?.kind === 'direction' ? 'test.direction@ac-orleans-tours.fr' : '';
+    return { uid: k, email, name: def?.label || 'Mode test', verified: true };
+  };
+  const findG = (d, gid) => Object.values(d.groups || {}).find((x) => x.groupId === gid);
+  const pub = (g) => (g ? { ...g, members: undefined, pendingList: undefined, pending: false } : null);
 
   return {
     mode: 'local',
-    onAuth(f) { cb = f; f(load().on ? me : null); },
+    onAuth(f) { cb = f; const d = load(); f(d.on ? meFor(d) : null); },
     async loginGoogle() { throw new Error('Connexion Google disponible après configuration de Firebase.'); },
     async loginEmail() { throw new Error('Connexion par adresse mail disponible après configuration de Firebase.'); },
     async resetPassword() {},
     async sendVerification() {},
-    async refreshUser() { return me; },
-    async loginLocal() { const d = load(); d.on = true; save(d); cb(me); },
+    async refreshUser() { return meFor(load()); },
+    async loginLocal() { const d = load(); d.on = true; save(d); cb(meFor(d)); },
     async logout() { const d = load(); d.on = false; save(d); cb(null); },
 
-    async getProfile() { return load().profile || {}; },
-    async saveProfile(p) { const d = load(); d.profile = { ...(d.profile || {}), ...p }; save(d); },
+    // ----- mode test : comptes simulés, avec bascule de l'un à l'autre
+    listAccts() { return TEST_ACCTS; },
+    getAcct() { return acctId(load()); },
+    switchAcct(id) { const d = load(); d.acct = id; save(d); },
+    resetTest() { localStorage.removeItem(KEY); const d = seedTest(); d.on = true; save(d); },
+    ensureSeed() { const d = load(); if (!d.seeded) { const n = seedTest(); n.on = true; save(n); } },
 
-    async listChildren() { return (load().children || []).sort((a, b) => a.createdAt - b.createdAt); },
+    async getProfile() { return A(load()).profile || {}; },
+    async saveProfile(p) { const d = load(); const a = A(d); a.profile = { ...(a.profile || {}), ...p }; save(d); },
+
+    async listChildren() { return (A(load()).children || []).sort((a, b) => a.createdAt - b.createdAt); },
     async saveChild(c) {
-      const d = load(); d.children = d.children || [];
+      const d = load(); const a = A(d); a.children = a.children || [];
       const item = { ...c, id: c.id || rid(), createdAt: c.createdAt || Date.now() };
-      const i = d.children.findIndex((x) => x.id === item.id);
-      if (i >= 0) d.children[i] = item; else d.children.push(item);
+      const i = a.children.findIndex((x) => x.id === item.id);
+      if (i >= 0) a.children[i] = item; else a.children.push(item);
       save(d); return item;
     },
-    async deleteChild(id) { const d = load(); d.children = (d.children || []).filter((c) => c.id !== id); save(d); },
+    async deleteChild(id) { const d = load(); const a = A(d); a.children = (a.children || []).filter((c) => c.id !== id); save(d); },
 
-    async isDirection() { return load().sim === 'direction'; },
+    async isDirection() { return meFor(load()).email === 'test.direction@ac-orleans-tours.fr'; },
     async openTeacherGroup({ teacher, niveau, annee, label }) {
       const d = load(); d.groups = d.groups || {};
-      let g = Object.values(d.groups).find((x) => x.teacherId === teacher.id && x.niveau === niveau && x.annee === annee);
+      const g = Object.values(d.groups).find((x) => x.teacherId === teacher.id && x.niveau === niveau && x.annee === annee);
       if (!g) return this.createGroup({ niveau, teacher, annee, label, childKey: '' });
-      return { ...g, members: undefined };
+      if (!g.members.some((m) => m.uid === acctId(d))) { g.members.push({ uid: acctId(d), label, childKey: '', joinedAt: Date.now(), role: 'teacher' }); save(d); }
+      return pub(g);
     },
-    setSim(v) { const d = load(); d.sim = v; d.profile = {}; save(d); },
-    getSim() { return load().sim || 'parent'; },
     async listFeed() { return []; },
     async postFeed() {},
-    async listNotifs() { return (load().notifs || []).sort((a, b) => b.createdAt - a.createdAt); },
-    async addNotif(item) { const d = load(); d.notifs = d.notifs || []; d.notifs.push({ id: rid(), ...item, createdAt: Date.now() }); save(d); },
+    async listNotifs() { return (A(load()).notifs || []).sort((a, b) => b.createdAt - a.createdAt); },
+    async addNotif(item) { const d = load(); const a = A(d); a.notifs = a.notifs || []; a.notifs.push({ id: rid(), ...item, createdAt: Date.now() }); save(d); },
     async listTeachers() { return (load().teachers || []).sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr')); },
-    async registerTeacher({ genre, nom, prenom, niveaux }) {
+    async registerTeacher({ genre, nom, prenom, niveaux, mine }) {
       const d = load(); d.teachers = d.teachers || [];
       const id = kidKey(nom, prenom);
       let t = d.teachers.find((x) => x.id === id);
       if (!t) { t = { id, genre, nom, prenom, niveaux, createdAt: Date.now() }; d.teachers.push(t); }
       else t.niveaux = [...new Set([...t.niveaux, ...niveaux])];
+      if (mine && !t.teacherUid) t.teacherUid = acctId(d);
       save(d); return t;
     },
     async createGroup({ niveau, teacher, annee, label, childKey }) {
@@ -348,37 +365,95 @@ function localBackend() {
       }
       let code = newCode(); while (d.groups[code]) code = newCode();
       const g = { groupId: rid(), code, niveau, enseignant: `${teacher.genre} ${teacher.nom}`, teacherId: teacher.id, annee, pending: false,
-        members: [{ uid: 'local', label, childKey, joinedAt: Date.now(), role: 'admin' }] };
-      d.groups[code] = g; save(d); return { ...g, members: undefined };
+        members: [{ uid: acctId(d), label, childKey, joinedAt: Date.now(), role: 'admin' }], pendingList: [] };
+      d.groups[code] = g; save(d); return pub(g);
     },
     async findGroup(codeRaw) {
       const g = (load().groups || {})[codeRaw.trim().toUpperCase()];
-      if (!g) throw new Error('Code introuvable (en mode test, seuls les codes créés sur cet appareil existent).');
+      if (!g) throw new Error('Code introuvable. Vérifiez-le auprès de l\'autre parent.');
       return { groupId: g.groupId, code: g.code, niveau: g.niveau };
     },
     async kidExists(gid, key) {
-      const g = Object.values(load().groups || {}).find((x) => x.groupId === gid);
+      const g = findG(load(), gid);
       return !!g && g.members.some((m) => m.childKey === key);
     },
     async joinNew(gid, code, label, childKey) {
-      const d = load(); const g = Object.values(d.groups || {}).find((x) => x.groupId === gid);
-      g.members.push({ uid: 'local-' + rid(), label, childKey, joinedAt: Date.now(), role: 'member' });
-      save(d); return { ...g, members: undefined, pending: false };
+      const d = load(); const g = findG(d, gid);
+      g.members.push({ uid: acctId(d), label, childKey, joinedAt: Date.now(), role: 'member' });
+      save(d); return pub(g);
     },
-    async requestJoin(codeRaw) {
-      const g = (load().groups || {})[codeRaw.trim().toUpperCase()];
-      if (!g) throw new Error('Code introuvable (en mode test, seuls les codes créés sur cet appareil existent).');
-      return { groupId: g.groupId, code: g.code, pending: true };
+    async requestJoin(codeRaw, label, childKey) {
+      const d = load(); const g = (d.groups || {})[codeRaw.trim().toUpperCase()];
+      if (!g) throw new Error('Code introuvable. Vérifiez-le auprès de l\'autre parent.');
+      const owner = g.members.find((m) => m.childKey === childKey);
+      if (!owner) { const e = new Error('Cet enfant n\'est plus inscrit dans le groupe.'); e.code = 'kid-gone'; throw e; }
+      g.pendingList = (g.pendingList || []).filter((p) => p.uid !== acctId(d));
+      g.pendingList.push({ uid: acctId(d), label, childKey, ownerUid: owner.uid, emailMasked: 't***@test', createdAt: Date.now() });
+      save(d); return { groupId: g.groupId, code: g.code, pending: true };
     },
     async checkJoin(gid) {
-      const g = Object.values(load().groups || {}).find((x) => x.groupId === gid);
-      return g ? { ...g, members: undefined } : null;
+      const d = load(); const g = findG(d, gid);
+      return g && g.members.some((m) => m.uid === acctId(d)) ? pub(g) : null;
     },
-    async listMembers(gid) {
-      const g = Object.values(load().groups || {}).find((x) => x.groupId === gid);
-      return g ? g.members : [];
+    async listPending(gid) {
+      const d = load(); const g = findG(d, gid);
+      return ((g && g.pendingList) || []).filter((p) => p.ownerUid === acctId(d));
     },
-    async listPending() { return []; },
-    async approve() {}, async reject() {}, async removeMember() {}, async leaveGroup() {},
+    async approve(gid, applicantUid) {
+      const d = load(); const g = findG(d, gid);
+      const p = (g.pendingList || []).find((x) => x.uid === applicantUid); if (!p) return;
+      g.members.push({ uid: p.uid, label: p.label, childKey: p.childKey, joinedAt: Date.now(), role: 'member' });
+      g.pendingList = g.pendingList.filter((x) => x.uid !== applicantUid); save(d);
+    },
+    async reject(gid, applicantUid) { const d = load(); const g = findG(d, gid); g.pendingList = (g.pendingList || []).filter((x) => x.uid !== applicantUid); save(d); },
+    async removeMember() {},
+    async leaveGroup(gid) {
+      const d = load(); const g = findG(d, gid); if (!g) return;
+      g.members = g.members.filter((m) => m.uid !== acctId(d)); g.pendingList = (g.pendingList || []).filter((x) => x.uid !== acctId(d)); save(d);
+    },
   };
+}
+
+/* ------------------------------------------------ mode test : comptes et données fictives */
+const LEVELS = ['CP', 'CE1', 'CE2', 'CM1', 'CM2'];
+export const TEST_ACCTS = [
+  { id: 'papa', label: 'Khalid (papa, administrateur)', kind: 'parent', group: 'Ma famille' },
+  { id: 'maman', label: 'Maman TEST', kind: 'parent', group: 'Ma famille' },
+  ...LEVELS.map((n) => ({ id: 'fam' + n, label: `Parents fictifs ${n}`, kind: 'parent', group: 'Parents fictifs (5 élèves)' })),
+  ...LEVELS.map((n) => ({ id: 'prof' + n, label: `Enseignant(e) ${n}`, kind: 'teacher', group: 'Enseignants' })),
+  { id: 'direction', label: 'Direction', kind: 'direction', group: 'Direction' },
+];
+const FICTIVES = {
+  CP: [['Léa', 'Abi'], ['Noé', 'Bar'], ['Inès', 'Cor'], ['Tom', 'Dav'], ['Zoé', 'Emo']],
+  CE1: [['Hugo', 'Fab'], ['Jade', 'Gar'], ['Nils', 'Hen'], ['Lina', 'Ivo'], ['Théo', 'Jul']],
+  CE2: [['Emma', 'Kar'], ['Adam', 'Lef'], ['Rose', 'Mar'], ['Ilan', 'Nad'], ['Alix', 'Oli']],
+  CM1: [['Lucas', 'Per'], ['Anna', 'Qui'], ['Sami', 'Rob'], ['Clara', 'Sim'], ['Enzo', 'Tho']],
+  CM2: [['Maya', 'Urb'], ['Jules', 'Val'], ['Nour', 'Wag'], ['Eliott', 'Xav'], ['Lola', 'Yan']],
+};
+function seedTest() {
+  const annee = anneeScolaire(); const now = Date.now(); let n = 0;
+  const d = { seeded: true, acct: 'papa', teachers: [], groups: {}, accts: {} };
+  const child = (prenom, initiale, niveau, avatar, classe) => ({ id: 'c' + (++n), prenom, initiale, niveau, avatar, anneeScolaire: annee, historique: [{ annee, niveau }], classe: classe || null, createdAt: now + n });
+  const gInfo = (g) => ({ groupId: g.groupId, code: g.code, niveau: g.niveau, enseignant: g.enseignant, annee, pending: false });
+  const codes = { CP: 'TESTCP', CE1: 'TESTC1', CE2: 'TESTC2', CM1: 'TESTM1', CM2: 'TESTM2' };
+  LEVELS.forEach((lv, i) => {
+    const genre = i % 2 ? 'Monsieur' : 'Madame';
+    const t = { id: kidKey('Test', lv), genre, nom: 'Test', prenom: lv, niveaux: [lv], createdAt: now, teacherUid: 'prof' + lv };
+    d.teachers.push(t);
+    const g = { groupId: 'g-' + lv, code: codes[lv], niveau: lv, enseignant: `${genre} Test`, teacherId: t.id, annee, pending: false, pendingList: [],
+      members: [{ uid: 'prof' + lv, label: `${genre} Test (enseignant)`, childKey: '', joinedAt: now, role: 'admin' }] };
+    FICTIVES[lv].forEach(([pre, nom], k) => g.members.push({ uid: `fake-${lv}-${k}`, label: `${k % 2 ? 'Maman' : 'Papa'} de ${pre} ${nom}.`, childKey: kidKey(pre, nom), joinedAt: now, role: 'member' }));
+    d.groups[g.code] = g;
+    d.accts['prof' + lv] = { profile: { role: 'enseignant', prenom: lv, teacher: { id: t.id, genre, nom: 'Test', prenom: lv, niveaux: [lv] }, teacherGroups: { [`${annee}_${lv}`]: { groupId: g.groupId, code: g.code } } }, children: [] };
+    d.accts['fam' + lv] = { profile: { role: 'autre', roleAutre: 'Parent', prenom: 'Famille test' },
+      children: FICTIVES[lv].map(([pre, nom], k) => child(pre, nom, lv, ['🐼', '🦁', '🐯', '🐸', '🦄'][k], gInfo(g))) };
+  });
+  const cm2 = d.groups[codes.CM2]; const ce1 = d.groups[codes.CE1];
+  const selKey = kidKey('Selman', 'Ajd'); const janKey = kidKey('Jandal', 'Ajd');
+  cm2.members.push({ uid: 'papa', label: 'Papa de Selman Ajd.', childKey: selKey, joinedAt: now, role: 'member' });
+  ce1.members.push({ uid: 'papa', label: 'Papa de Jandal Ajd.', childKey: janKey, joinedAt: now, role: 'member' });
+  d.accts.papa = { profile: { role: 'papa', prenom: 'Khalid' }, children: [child('Selman', 'Ajd', 'CM2', '🦊', gInfo(cm2)), child('Jandal', 'Ajd', 'CE1', '🐼', gInfo(ce1))] };
+  d.accts.maman = { profile: { role: 'maman', prenom: 'Maman Test' }, children: [child('Selman', 'Ajd', 'CM2', '🦊'), child('Jandal', 'Ajd', 'CE1', '🐼')] };
+  d.accts.direction = { profile: { role: 'direction' }, children: [] };
+  return d;
 }

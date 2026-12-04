@@ -98,6 +98,7 @@ const childTag = (c) => `${c.prenom}${c.initiale ? ' ' + fmtInit(c.initiale) + '
 const childKeyOf = (c) => kidKey(c.prenom, c.initiale);
 const labelFor = (c) => `${roleLabel(S.profile)} de ${childTag(c)}`; // seule mention visible des autres parents
 const needsNom = (c) => fmtInit(c.initiale).length < 2;
+const nextAvatar = () => AVATARS.find((a) => !S.children.some((k) => k.avatar === a)) || AVATARS[0];
 const needsVerify = () => B.mode === 'firebase' && S.user && !S.user.verified;
 
 /* ================================================================ démarrage */
@@ -110,7 +111,7 @@ async function boot() {
   localStorage.removeItem('mc_mode');
   S.testMode = localStorage.getItem('mc_test') === '1';
   B = S.testMode ? LB : (FB || LB);
-  if (S.testMode) await LB.loginLocal();
+  if (S.testMode) { LB.ensureSeed(); await LB.loginLocal(); }
   const handler = (which) => async (user) => {
     if (B !== which) return;
     S.user = user;
@@ -159,16 +160,25 @@ function shareButton() {
 
 /* ---------- connexion ---------- */
 /* ---------- mode enseignant et direction ---------- */
+const LOGOUT_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>`;
+function headBtns() {
+  const tot = badgeCounts().total;
+  return `<div class="topbtns"><button class="bellbtn" data-a="notifs" aria-label="Notifications">🔔<span class="badge" ${tot ? '' : 'hidden'}>${tot}</span></button>
+    <button class="outbtn" data-a="logout" aria-label="Se déconnecter" title="Se déconnecter">${LOGOUT_SVG}</button></div>`;
+}
+function acctOptions() {
+  const cur = LB.getAcct(); const groups = {};
+  LB.listAccts().forEach((a) => { (groups[a.group] = groups[a.group] || []).push(a); });
+  return Object.entries(groups).map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((a) => `<option value="${a.id}" ${a.id === cur ? 'selected' : ''}>${esc(a.label)}</option>`).join('')}</optgroup>`).join('');
+}
 function testBanner() {
-  return S.testMode ? `<div class="banner"><b>🧪 Mode test</b><p>Rien n'est enregistré en ligne : tout reste sur cet appareil.</p>
-    <button class="btn small ghost" data-a="testOff">Quitter le mode test</button></div>` : '';
+  return S.testMode ? `<div class="banner"><b>🧪 Mode test</b><p>Rien n'est enregistré en ligne ni chez les autres utilisateurs : tout reste sur cet appareil.</p>
+    <label for="acct">Changer de profil</label><select id="acct" data-change="acct">${acctOptions()}</select></div>` : '';
 }
 function testSection() {
   if (S.testMode) {
-    const sim = LB.getSim();
-    return `<div class="section-title">Mode test</div><div class="card"><label for="sim">Simuler un compte</label>
-      <select id="sim"><option value="parent" ${sim === 'parent' ? 'selected' : ''}>Parent</option><option value="enseignant" ${sim === 'enseignant' ? 'selected' : ''}>Enseignant(e)</option><option value="direction" ${sim === 'direction' ? 'selected' : ''}>Direction</option></select>
-      <button class="btn" data-a="simSet">Appliquer</button>
+    return `<div class="section-title">Mode test</div><div class="card">
+      <button class="btn ghost" data-a="testReset">Remettre les données de test à zéro</button>
       <button class="btn danger" data-a="testOff">Quitter le mode test</button></div>`;
   }
   return S.isAdmin ? `<div class="section-title">Administrateur</div><div class="card"><p class="muted">Le mode test est un espace d'essai sur cet appareil : rien n'est enregistré en ligne.</p>
@@ -200,7 +210,7 @@ function staffShell() {
     : dir ? '<h1>École</h1><p class="sub">Compte direction</p>' : `<h1>Ma classe</h1><p class="sub">${esc(teacherName(t))} · ${esc(t.niveaux.join(', '))}</p>`;
   const body = tab === 'profil' ? staffProfileView() : dir ? directionView() : teacherClasseView();
   const nav = tabs.map(([id, ic, lb]) => `<button class="${tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span>${lb}</button>`).join('');
-  return `<header class="top">${head}</header><main class="main">${testBanner()}${needsVerify() ? verifyBanner() : ''}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
+  return `<header class="top">${headBtns()}${head}</header><main class="main">${testBanner()}${needsVerify() ? verifyBanner() : ''}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
 }
 
 function teacherClasseView() {
@@ -325,7 +335,7 @@ function childForm(c, first = false) {
     <label for="c-niveau">Niveau scolaire (année ${curYear})</label>
     <select id="c-niveau"><option value="">–</option>${NIVEAUX.map((n) => `<option>${n}</option>`).join('')}</select>
     <label>Avatar</label>
-    <div class="avatars">${AVATARS.map((a) => `<label><input type="radio" name="avatar" value="${a}" ${((c?.avatar) || AVATARS[0]) === a ? 'checked' : ''}><span>${a}</span></label>`).join('')}</div>
+    <div class="avatars">${AVATARS.map((a) => `<label><input type="radio" name="avatar" value="${a}" ${((c?.avatar) || nextAvatar()) === a ? 'checked' : ''}><span>${a}</span></label>`).join('')}</div>
     <p class="err" id="c-err" hidden></p>
     <button class="btn" type="submit">${first ? 'Commencer' : 'Enregistrer'}</button>
     ${first ? '' : `<button class="btn ghost" type="button" data-a="closeModal">Annuler</button>`}
@@ -360,8 +370,7 @@ function shellView() {
     ? `<div class="chips">${S.children.map((k) => `<button class="chip ${k.id === c.id ? 'on' : ''}" data-a="switch" data-id="${k.id}">${esc(k.avatar || '🙂')} ${esc(k.prenom)}</button>`).join('')}</div>` : '';
   const nav = [['home', '🏠', 'Accueil'], ['devoirs', '📝', 'Devoirs'], ['classe', '👥', 'Classe'], ['profil', '⚙️', 'Profil']]
     .map(([id, ic, lb]) => `<button class="${S.tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span><span class="bell" ${badgeCounts().by[id] ? '' : 'hidden'}>🔔</span>${lb}</button>`).join('');
-  const tot = badgeCounts().total;
-  return `<header class="top"><button class="bellbtn" data-a="notifs" aria-label="Notifications">🔔<span class="badge" ${tot ? '' : 'hidden'}>${tot}</span></button>${head}${S.tab === 'profil' ? '' : chips}</header>
+  return `<header class="top">${headBtns()}${head}${S.tab === 'profil' ? '' : chips}</header>
     <main class="main">${testBanner()}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
 }
 
@@ -404,7 +413,7 @@ async function loadTeachers() {
   if (S.teachers === 'loading') return;
   S.teachers = 'loading';
   try { S.teachers = await B.listTeachers(); } catch { S.teachers = []; }
-  if (S.tab === 'classe') render();
+  if (S.tab === 'classe' || isStaff()) render();
 }
 
 function createClassForm(c) {
@@ -592,6 +601,9 @@ function modalView() {
       ${news.length ? `<div class="section-title">Nouveautés</div>${news.map((n) => `<div class="notif ${n.at > (m.seenBefore || 0) ? 'new' : ''}"><span class="ni">${n.ic}</span>
         <div class="grow">${esc(n.text)}<span class="muted">${esc(fmt(n.at))}</span></div></div>`).join('')}` : ''}
       ${!acts.length && !news.length ? '<p class="muted" style="margin:14px 0">Rien de nouveau pour le moment.</p>' : ''}`;
+  } else if (m.type === 'confirm') {
+    inner = `<h2>${esc(m.title)}</h2><p class="muted" style="margin:10px 0 16px">${esc(m.text)}</p>
+      <button class="btn" data-a="confirmYes">${esc(m.ok)}</button><button class="btn ghost" data-a="closeModal">Annuler</button>`;
   } else if (m.type === 'install') {
     inner = `<h2>📲 Installer l'application</h2>
       ${isIOS() ? `<p class="muted" style="margin-top:8px">Sur iPhone / iPad (dans Safari) :</p>
@@ -603,6 +615,11 @@ function modalView() {
       <button class="btn" data-a="closeModal">Compris</button>`;
   }
   return `<div class="overlay" data-a="overlay"><div class="sheet"><button class="xbtn" data-a="closeModal" aria-label="Fermer">✕</button>${inner}</div></div>`;
+}
+
+/* Fenêtre « Valider / Annuler » demandée avant tout enregistrement de fichier */
+function askConfirm({ title, text, ok = 'Valider' }) {
+  return new Promise((resolve) => { S.modal = { type: 'confirm', title, text, ok, resolve }; render(); });
 }
 
 /* ================================================================ actions */
@@ -638,7 +655,7 @@ const actions = {
     } catch (e) { S.notice = ''; setError(frError(e)); }
     render();
   },
-  async logout() { await B.logout(); },
+  async logout() { if (S.testMode) return actions.testOff(); await B.logout(); },
   async verifyCheck() {
     S.user = await B.refreshUser(); render();
     if (needsVerify()) toast('Adresse pas encore confirmée. Regardez dans vos spams, puis réessayez.');
@@ -658,7 +675,10 @@ const actions = {
   editRole() { setError(''); S.modal = { type: 'role' }; render(); },
   testOn() { localStorage.setItem('mc_test', '1'); location.reload(); },
   testOff() { localStorage.removeItem('mc_test'); location.reload(); },
-  simSet() { LB.setSim(document.getElementById('sim').value); location.reload(); },
+  async testReset() {
+    if (!(await askConfirm({ title: 'Remettre à zéro ?', text: 'Les données de test (élèves fictifs, avancées) seront recréées. Vos vraies données ne sont pas touchées.', ok: 'Valider' }))) return;
+    LB.resetTest(); localStorage.removeItem('mc_active'); location.reload();
+  },
   async teacherOpen(t) {
     const tc = S.profile.teacher; const n = t.dataset.n;
     const g = await B.openTeacherGroup({ teacher: tc, niveau: n, annee: curYear, label: `${teacherName(tc)} (enseignant)` });
@@ -681,7 +701,8 @@ const actions = {
     if (t.dataset.child) { S.activeId = t.dataset.child; localStorage.setItem('mc_active', S.activeId); }
     S.modal = null; S.tab = t.dataset.go || 'home'; S.subject = null; render(); refreshAlerts();
   },
-  closeModal() { S.modal = null; setError(''); render(); },
+  closeModal() { const m = S.modal; S.modal = null; setError(''); if (m?.type === 'confirm') m.resolve(false); render(); },
+  confirmYes() { const m = S.modal; S.modal = null; render(); if (m?.type === 'confirm') m.resolve(true); },
   overlay(t, e) { if (e.target === t) actions.closeModal(); },
   async delChild(t) {
     const c = S.children.find((k) => k.id === t.dataset.id);
@@ -776,6 +797,7 @@ $app.addEventListener('click', async (e) => {
 });
 
 $app.addEventListener('change', (e) => {
+  if (e.target.id === 'acct' && S.testMode) { LB.switchAcct(e.target.value); localStorage.removeItem('mc_active'); location.reload(); return; }
   if (e.target.id === 'g-ens') { const n = document.getElementById('g-new'); if (n) n.hidden = e.target.value !== '__new'; }
 });
 
