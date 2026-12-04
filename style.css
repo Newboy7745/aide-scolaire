@@ -200,3 +200,13 @@ input:focus, select:focus { outline: none; border-color: var(--navy2); }
 .docbtns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .filebtn { display: block; text-align: center; cursor: pointer; }
 .top .back { margin-bottom: 8px; }
+
+textarea { width: 100%; font: inherit; font-size: 16px; padding: 12px; border: 2px solid #D5DEEA; border-radius: 12px; background: #fff; color: var(--navy); resize: vertical; }
+.chk { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-weight: 600; }
+.chk[hidden] { display: none; }
+.chk input { margin-top: 3px; }
+.ctext { margin: 12px 0; line-height: 1.5; } .ctext p { margin: 4px 0; } .ctext h4 { margin: 14px 0 4px; color: var(--navy); } .ctext .gap { height: 8px; }
+img.pg { width: 100%; border-radius: 10px; margin: 8px 0; border: 1px solid #D5DEEA; }
+.note { background: #FFF6DD; border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+.big-pct { font-size: 30px; font-weight: 800; text-align: center; margin: 12px 0; color: var(--navy); }
+details.card summary { cursor: pointer; }

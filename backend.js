@@ -189,6 +189,25 @@ async function firebaseBackend(cfg) {
     async postFeed(gid, { title, label }) {
       await fs.addDoc(fs.collection(db, 'classGroups', gid, 'feed'), { type: 'doc', title, label, authorUid: uid(), createdAt: Date.now() });
     },
+    // Contenus partagés de la classe (texte mis en forme + aperçus facultatifs des pages)
+    async listContents(gid) {
+      const q = fs.query(fs.collection(db, 'classGroups', gid, 'contents'), fs.orderBy('createdAt', 'desc'), fs.limit(100));
+      return (await fs.getDocs(q)).docs.map((d) => ({ id: d.id, gid, ...d.data(), mine: d.data().authorUid === uid() }));
+    },
+    async addContent(gid, item, pages) {
+      const ref = fs.doc(fs.collection(db, 'classGroups', gid, 'contents')); const b = fs.writeBatch(db);
+      b.set(ref, { ...item, authorUid: uid(), nPages: pages.length, createdAt: Date.now() });
+      pages.forEach((img, i) => b.set(fs.doc(db, 'classGroups', gid, 'contents', ref.id, 'pages', String(i)), { img, authorUid: uid() }));
+      await b.commit(); return ref.id;
+    },
+    async getPages(gid, cid) {
+      const s = await fs.getDocs(fs.collection(db, 'classGroups', gid, 'contents', cid, 'pages'));
+      return s.docs.map((d) => ({ i: Number(d.id), img: d.data().img })).sort((a, b) => a.i - b.i).map((p) => p.img);
+    },
+    async deleteContent(gid, cid) {
+      const b = fs.writeBatch(db); const s = await fs.getDocs(fs.collection(db, 'classGroups', gid, 'contents', cid, 'pages'));
+      s.docs.forEach((d) => b.delete(d.ref)); b.delete(fs.doc(db, 'classGroups', gid, 'contents', cid)); await b.commit();
+    },
     // Notifications personnelles (privées)
     async listNotifs() {
       const q = fs.query(fs.collection(db, 'users', uid(), 'notifications'), fs.orderBy('createdAt', 'desc'), fs.limit(30));
@@ -344,6 +363,13 @@ function localBackend() {
       if (!g.members.some((m) => m.uid === acctId(d))) { g.members.push({ uid: acctId(d), label, childKey: '', joinedAt: Date.now(), role: 'teacher' }); save(d); }
       return pub(g);
     },
+    async listContents(gid) { const g = findG(load(), gid); return ((g && g.contents) || []).map((x) => ({ ...x, gid, mine: x.authorUid === acctId(load()) })).sort((a, b) => b.createdAt - a.createdAt); },
+    async addContent(gid, item, pages) {
+      const d = load(); const g = findG(d, gid); g.contents = g.contents || []; const id = rid();
+      g.contents.push({ id, ...item, authorUid: acctId(d), nPages: pages.length, pages, createdAt: Date.now() }); save(d); return id;
+    },
+    async getPages(gid, cid) { const g = findG(load(), gid); return ((g?.contents || []).find((x) => x.id === cid) || {}).pages || []; },
+    async deleteContent(gid, cid) { const d = load(); const g = findG(d, gid); g.contents = (g.contents || []).filter((x) => x.id !== cid); save(d); },
     async listFeed() { return []; },
     async postFeed() {},
     async listNotifs() { return (A(load()).notifs || []).sort((a, b) => b.createdAt - a.createdAt); },

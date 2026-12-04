@@ -1,4 +1,5 @@
 import { CFG, configured, SHARE_URL, shareConfigured, TEACHER_DOMAIN, ADMIN_HASHES } from './firebase-config.js';
+import { readFiles, textToHtml } from './import.js';
 import { makeSerie, checkAnswer, seriesPour } from './exercises.js';
 import { listDocs, putDoc, getDoc, delDoc, describeFile } from './docs.js';
 import { NIVEAUX, SUBJECTS, AVATARS, anneeScolaire, niveauSuivant, domainesPour } from './data.js';
@@ -11,7 +12,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const S = {
   ready: false, user: null, profile: null, children: [], activeId: null,
   tab: 'home', subject: null, modal: null, error: '', errorFor: '', notice: '', busy: false,
-  join: null, teachers: null, docs: null, play: null, testMode: false, isAdmin: false, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
+  join: null, teachers: null, docs: null, play: null, contents: {}, testMode: false, isAdmin: false, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
 };
 let B, FB, LB;
 let deferredPrompt = null;
@@ -216,13 +217,20 @@ function staffShell() {
   return `<header class="top">${headBtns()}${head}</header><main class="main">${testBanner()}${needsVerify() ? verifyBanner() : ''}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
 }
 
+function teacherContents(g, n) {
+  if (S.contents[g.groupId] === undefined) loadContents(g.groupId);
+  const list = Array.isArray(S.contents[g.groupId]) ? S.contents[g.groupId] : [];
+  return `<div class="section-title">Contenus du groupe ${esc(n)}</div>${list.map(contentRow).join('') || '<p class="muted">Aucun contenu pour le moment.</p>'}
+    ${importButton(`data-gid="${esc(g.groupId)}" data-n="${esc(n)}" data-mat="maths" data-label="${esc(teacherName(S.profile.teacher))} (enseignant)"`)}`;
+}
 function teacherClasseView() {
   const t = S.profile.teacher;
   return `${t.niveaux.map((n) => {
     const g = S.profile.teacherGroups?.[`${curYear}_${n}`];
     return g ? `<div class="card"><h3>Groupe ${esc(n)}</h3><div class="code">${esc(g.code)}</div>
         <p class="hint">Donnez ce code aux parents de la classe de ${esc(n)}. Ils entreront dans le groupe de votre classe.</p>
-        <button class="btn" data-a="teacherShare" data-n="${esc(n)}">📤 Envoyer le code</button></div>`
+        <button class="btn" data-a="teacherShare" data-n="${esc(n)}">📤 Envoyer le code</button>
+        ${teacherContents(g, n)}</div>`
       : `<div class="card"><h3>Groupe ${esc(n)}</h3><p class="muted">Pas encore ouvert pour l'année ${esc(curYear)}.</p>
         <button class="btn" data-a="teacherOpen" data-n="${esc(n)}" ${needsVerify() ? 'disabled' : ''}>Ouvrir le groupe ${esc(n)}</button></div>`;
   }).join('')}
@@ -408,23 +416,23 @@ function exercisesBlock(c) {
 }
 function docsBlock(c) {
   if (S.docs === null) loadDocs();
-  const list = Array.isArray(S.docs) ? S.docs.filter((d) => d.niveau === c.niveau) : [];
-  return `<div class="section-title">Documents de ${esc(c.niveau)} (privés, sur cet appareil)</div>
+  const list = Array.isArray(S.docs) ? S.docs.filter((d) => d.blob && d.niveau === c.niveau) : [];
+  return `<div class="section-title">PDF gardés tels quels (privés, sur cet appareil)</div>
     ${list.map((d) => `<div class="card row"><div class="avatar">📄</div><div class="grow"><b>${esc(d.title)}</b>
         <p class="muted">${Math.round(d.size / 1024)} Ko${d.done ? ' · ✅ fait' : ''}</p></div>
       <div class="docbtns"><button class="btn small" data-a="docOpen" data-id="${esc(d.id)}">Ouvrir</button>
       <button class="btn small ghost" data-a="docDone" data-id="${esc(d.id)}">${d.done ? 'À refaire' : 'Fait ✔'}</button>
       <button class="btn small ghost" data-a="docDel" data-id="${esc(d.id)}" aria-label="Retirer de cet appareil">🗑</button></div></div>`).join('')}
     ${Array.isArray(S.docs) && !list.length ? '<div class="card"><p class="muted">Aucun document pour le moment.</p></div>' : ''}
-    <label class="btn soft filebtn">📎 Ajouter des PDF<input id="docfile" type="file" accept="application/pdf,.pdf" multiple hidden></label>
+    <label class="btn soft filebtn">📎 Garder un PDF tel quel<input id="docfile" type="file" accept="application/pdf,.pdf" multiple hidden></label>
     <p class="hint">Vos PDF restent sur cet appareil : ils ne sont ni envoyés en ligne, ni montrés aux autres parents.</p>`;
 }
 function subjectView(sub, c) {
   const doms = domainesPour(sub, c.niveau);
-  const ex = sub.id === 'maths' ? exercisesBlock(c) + docsBlock(c) : '';
-  return `${ex}<div class="section-title">Leçons de ${esc(c.niveau)}</div>
-    <div class="card soft"><p class="muted">L'ajout de leçons (programme, photo ou PDF) arrive à l'étape 2. Les domaines ci-dessous sont déjà prêts.</p></div>
-    ${doms.map((d) => `<div class="card dom" style="--c:${sub.couleur}"><div class="dot"></div><div class="grow"><b>${esc(d.nom)}</b><p class="muted">Aucune leçon pour le moment</p></div><span class="badge">0</span></div>`).join('')}`;
+  const ex = sub.id === 'maths' ? exercisesBlock(c) : '';
+  const all = contentsFor(c, classGid(c)).filter((x) => x.matiere === sub.id && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)));
+  return `${ex}${contentsBlock(sub, c)}${sub.id === 'maths' ? docsBlock(c) : ''}<div class="section-title">Domaines de ${esc(c.niveau)}</div>
+    ${doms.map((d) => { const n = all.filter((x) => x.domaine === d.nom).length; return `<div class="card dom" style="--c:${sub.couleur}"><div class="dot"></div><div class="grow"><b>${esc(d.nom)}</b><p class="muted">${n ? n + ' contenu' + (n > 1 ? 's' : '') : 'Aucun contenu pour le moment'}</p></div><span class="badge">${n}</span></div>`; }).join('')}`;
 }
 
 async function loadDocs() {
@@ -432,6 +440,129 @@ async function loadDocs() {
   S.docs = 'loading';
   try { S.docs = await listDocs(S.user.uid); } catch { S.docs = []; }
   if (!S.play) render();
+}
+
+
+/* ---------- contenus de la classe : PDF, photos ou texte mis en forme, partagés ---------- */
+const KINDS = [['lecon', '📘', 'Leçon'], ['exercices', '✏️', 'Exercices'], ['devoir', '📝', 'Devoir'], ['eval', '🎯', 'Évaluation'], ['autre', '📄', 'Autre']];
+const kindOf = (k) => KINDS.find((x) => x[0] === k) || KINDS[4];
+const classGid = (c) => (c?.classe && !c.classe.pending ? c.classe.groupId : null);
+let IMP = null;
+
+async function loadContents(gid) {
+  if (S.contents[gid] === 'loading') return;
+  S.contents[gid] = 'loading';
+  try { S.contents[gid] = await B.listContents(gid); } catch { S.contents[gid] = []; }
+  if (!S.play && S.modal?.type !== 'import') render();
+}
+function contentsFor(c, gid) {
+  if (gid && S.contents[gid] === undefined) loadContents(gid);
+  if (S.docs === null) loadDocs();
+  const shared = gid && Array.isArray(S.contents[gid]) ? S.contents[gid] : [];
+  const priv = Array.isArray(S.docs) ? S.docs.filter((d) => d.type === 'texte') : [];
+  return [...shared, ...priv];
+}
+function contentRow(x) {
+  const [, ic, lb] = kindOf(x.kind);
+  return `<div class="card row"><div class="avatar">${ic}</div><div class="grow"><b>${esc(x.title)}</b>
+    <p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}${x.priv ? ' · 🔒 privé' : x.fromTeacher ? ' · enseignant(e)' : ''}</p>
+    ${x.precision ? `<p class="muted">${esc(x.precision)}</p>` : ''}</div>
+    <button class="btn small" data-a="contentOpen" data-id="${esc(x.id)}">Ouvrir</button></div>`;
+}
+function importButton(attrs, label = '➕ Ajouter un contenu (PDF, photo ou texte)') {
+  return `<label class="btn soft filebtn">${label}<input id="impfile" type="file" accept=".pdf,.txt,.md,image/*" multiple hidden ${attrs}></label>
+    <p class="hint">Plusieurs photos ou pages choisies ensemble forment un seul contenu. L'application lit le texte et le met en forme ; vous relisez avant d'enregistrer.</p>`;
+}
+function contentsBlock(sub, c) {
+  const gid = classGid(c);
+  const all = contentsFor(c, gid).filter((x) => x.matiere === sub.id);
+  const mine = all.filter((x) => !(x.niveaux || []).length || x.niveaux.includes(c.niveau));
+  const others = all.filter((x) => !mine.includes(x));
+  return `<div class="section-title">Contenus de la classe</div>
+    ${mine.map(contentRow).join('') || '<div class="card"><p class="muted">Aucun contenu pour ' + esc(c.niveau) + ' pour le moment.</p></div>'}
+    ${others.length ? `<details class="card"><summary><b>Autres niveaux (${others.length})</b></summary>${others.map(contentRow).join('')}</details>` : ''}
+    ${importButton(`data-gid="${esc(gid || '')}" data-n="${esc(c.niveau)}" data-mat="${esc(sub.id)}" data-label="${esc(labelFor(c))}"`)}
+    ${gid ? '' : '<p class="hint">Sans groupe de classe, vos contenus restent privés sur cet appareil.</p>'}`;
+}
+function importForm() {
+  const v = IMP.vals; const ctx = IMP.ctx;
+  const top = Math.max(NIVEAUX.indexOf(ctx.niveau), ...v.niveaux.map((n) => NIVEAUX.indexOf(n)));
+  const sub = SUBJECTS.find((x) => x.id === v.matiere) || SUBJECTS[0];
+  const doms = domainesPour(sub, NIVEAUX[Math.max(0, top)]);
+  return `<h2>Relire et ranger</h2>
+    ${IMP.notes.length ? `<p class="err">${esc(IMP.notes.join(' '))} Vous pouvez écrire ou coller le texte vous-même.</p>` : ''}
+    <form data-form="importSave">
+      <label for="i-title">Titre</label><input id="i-title" maxlength="120" value="${esc(v.title)}">
+      <label for="i-kind">Type</label><select id="i-kind">${KINDS.map(([k, , l]) => `<option value="${k}" ${v.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <label for="i-mat">Matière</label><select id="i-mat">${SUBJECTS.map((x) => `<option value="${x.id}" ${v.matiere === x.id ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}</select>
+      <label for="i-dom">Domaine</label><select id="i-dom"><option value="">–</option>${doms.map((d) => `<option ${v.domaine === d.nom ? 'selected' : ''}>${esc(d.nom)}</option>`).join('')}</select>
+      <label>Niveaux concernés</label>
+      <div class="lvls">${NIVEAUX.map((n) => `<label><input type="checkbox" value="${n}" ${v.niveaux.includes(n) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+      <p class="hint">Dans une classe à plusieurs niveaux, cela permet à chaque enfant de retrouver ce qui le concerne.</p>
+      <label for="i-prec">Précision sur la partie concernée (facultatif)</label><input id="i-prec" maxlength="160" value="${esc(v.precision)}">
+      <p class="hint">Si le document ne concerne qu'une partie des niveaux cochés, précisez laquelle.</p>
+      <label for="i-text">Texte (relisez et corrigez si besoin)</label><textarea id="i-text" rows="12">${esc(v.text)}</textarea>
+      ${IMP.pages.length ? `<label class="chk"><input type="checkbox" id="i-pages" ${v.withPages ? 'checked' : ''}> Joindre les aperçus des pages (${IMP.pages.length}), utile pour les figures</label>` : ''}
+      ${IMP.ctx.gid ? `<label>Qui peut le voir ?</label>
+        <label class="chk"><input type="radio" name="dest" value="classe" ${v.dest === 'classe' ? 'checked' : ''}> Toute la classe</label>
+        <label class="chk"><input type="radio" name="dest" value="moi" ${v.dest === 'moi' ? 'checked' : ''}> Moi seulement (sur cet appareil)</label>
+        <label class="chk" id="i-rights-wrap" ${v.dest === 'classe' ? '' : 'hidden'}><input type="checkbox" id="i-rights" ${v.rights ? 'checked' : ''}> Je confirme avoir le droit de partager ce contenu avec la classe.</label>` : ''}
+      <p class="err" id="i-err" hidden></p>
+      <button class="btn" type="submit">Enregistrer</button>
+      <button class="btn ghost" type="button" data-a="closeModal">Annuler</button>
+    </form>`;
+}
+function collectImport(f) {
+  const v = IMP.vals; const q = (x) => f.querySelector(x);
+  v.title = q('#i-title').value.trim(); v.kind = q('#i-kind').value; v.matiere = q('#i-mat').value; v.domaine = q('#i-dom').value;
+  v.niveaux = [...f.querySelectorAll('.lvls input:checked')].map((x) => x.value); v.precision = q('#i-prec').value.trim(); v.text = q('#i-text').value;
+  v.withPages = !!q('#i-pages')?.checked; v.dest = q('input[name=dest]:checked')?.value || (IMP.ctx.gid ? 'classe' : 'moi'); v.rights = !!q('#i-rights')?.checked;
+}
+function fillDomaines(f) {
+  collectImport(f);
+  const v = IMP.vals; const top = Math.max(NIVEAUX.indexOf(IMP.ctx.niveau), ...v.niveaux.map((n) => NIVEAUX.indexOf(n)));
+  const sub = SUBJECTS.find((x) => x.id === v.matiere) || SUBJECTS[0];
+  const keep = domainesPour(sub, NIVEAUX[Math.max(0, top)]).some((d) => d.nom === v.domaine) ? v.domaine : '';
+  f.querySelector('#i-dom').innerHTML = `<option value="">–</option>${domainesPour(sub, NIVEAUX[Math.max(0, top)]).map((d) => `<option ${keep === d.nom ? 'selected' : ''}>${esc(d.nom)}</option>`).join('')}`;
+}
+async function startImport(files, ctx) {
+  if (!files.length) return;
+  IMP = { ctx, vals: null, pages: [], notes: [] };
+  S.modal = { type: 'import', stage: 'read' }; render();
+  let r = { text: '', pages: [], notes: [] };
+  try {
+    r = await readFiles(files, {
+      onStep: (m) => { const e = document.getElementById('imp-step'); if (e) e.textContent = m; },
+      onPct: (p) => { const e = document.getElementById('imp-pct'); if (e) e.textContent = p + ' %'; },
+    });
+  } catch (e) { r.notes = ['Lecture impossible : ' + (e.message || 'erreur') + '.']; }
+  if (S.modal?.type !== 'import' || !IMP) return;
+  const head = r.text.split('\n').find((l) => l.startsWith('## '))?.slice(3);
+  const guess = /exercice|calcul|compl[eè]te|probl[eè]me/i.test(r.text) ? 'exercices' : /devoir/i.test(r.text) ? 'devoir' : 'lecon';
+  const sentence = (t) => { const L = t.replace(/[^\p{L}]/gu, ''); return L && L === L.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; };
+  const title = sentence(head || files[0].name.replace(/\.[a-z0-9]+$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[_-]+/g, ' ')).slice(0, 100);
+  IMP.pages = r.pages; IMP.notes = r.notes;
+  IMP.vals = { title, kind: guess, matiere: ctx.matiere || 'maths', domaine: '', niveaux: [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: ctx.gid ? 'classe' : 'moi', rights: false };
+  S.modal = { type: 'import', stage: 'review' }; render();
+}
+async function saveImport() {
+  const v = IMP.vals; const ctx = IMP.ctx; const pages = v.withPages ? IMP.pages : [];
+  const item = { title: v.title.slice(0, 120), kind: v.kind, matiere: v.matiere, domaine: v.domaine, niveaux: v.niveaux, precision: v.precision.slice(0, 160), text: v.text.slice(0, 59000), fromTeacher: isStaff() };
+  if (v.dest === 'classe') {
+    try {
+      await B.addContent(ctx.gid, item, pages);
+      B.postFeed(ctx.gid, { title: item.title, label: ctx.label }).catch(() => {});
+      S.contents[ctx.gid] = undefined; toast('Partagé avec la classe ✅');
+    } catch (e) { toast('Enregistrement impossible : ' + frError(e)); S.modal = { type: 'import', stage: 'review' }; render(); return; }
+  } else {
+    await putDoc({ id: `${S.user.uid}:t:${Date.now().toString(36)}`, owner: S.user.uid, type: 'texte', priv: true, pages, size: 0, order: 0, createdAt: Date.now(), ...item });
+    S.docs = null; toast('Enregistré sur cet appareil ✅');
+  }
+  IMP = null; render();
+}
+function findContent(id) {
+  for (const l of Object.values(S.contents)) if (Array.isArray(l)) { const x = l.find((k) => k.id === id); if (x) return x; }
+  return (Array.isArray(S.docs) ? S.docs : []).find((d) => d.id === id && d.type === 'texte');
 }
 
 /* ---------- lecteur d'exercices : on peut quitter et reprendre plus tard ---------- */
@@ -664,6 +795,16 @@ function modalView() {
       ${news.length ? `<div class="section-title">Nouveautés</div>${news.map((n) => `<div class="notif ${n.at > (m.seenBefore || 0) ? 'new' : ''}"><span class="ni">${n.ic}</span>
         <div class="grow">${esc(n.text)}<span class="muted">${esc(fmt(n.at))}</span></div></div>`).join('')}` : ''}
       ${!acts.length && !news.length ? '<p class="muted" style="margin:14px 0">Rien de nouveau pour le moment.</p>' : ''}`;
+  } else if (m.type === 'import') {
+    inner = m.stage === 'read'
+      ? `<h2>Lecture en cours…</h2><p class="muted" id="imp-step" style="margin:10px 0">Préparation…</p><p class="big-pct" id="imp-pct"></p><p class="hint">La première lecture d'un PDF ou d'une photo peut prendre un moment (connexion nécessaire).</p>`
+      : importForm();
+  } else if (m.type === 'content') {
+    const x = m.item; const [, , lb] = kindOf(x.kind); const n = x.nPages || (x.pages || []).length;
+    inner = `<h2>${esc(x.title)}</h2><p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}</p>
+      ${x.precision ? `<p class="note">${esc(x.precision)}</p>` : ''}<div class="ctext">${textToHtml(x.text, esc)}</div>
+      ${n ? (m.pages ? m.pages.map((img) => `<img class="pg" src="${img}" alt="">`).join('') : `<button class="btn ghost" data-a="contentPages">Voir les pages (${n})</button>`) : ''}
+      ${x.mine || x.priv ? '<button class="btn danger" data-a="contentDel">Supprimer</button>' : ''}`;
   } else if (m.type === 'confirm') {
     inner = `<h2>${esc(m.title)}</h2><p class="muted" style="margin:10px 0 16px">${esc(m.text)}</p>
       <button class="btn" data-a="confirmYes">${esc(m.ok)}</button><button class="btn ghost" data-a="closeModal">Annuler</button>`;
@@ -743,6 +884,16 @@ const actions = {
   addChild() { setError(''); S.modal = { type: 'child' }; render(); },
   editChild(t) { setError(''); S.modal = { type: 'child', id: t.dataset.id }; render(); },
   editRole() { setError(''); S.modal = { type: 'role' }; render(); },
+  contentOpen(t) { const x = findContent(t.dataset.id); if (!x) return; S.modal = { type: 'content', item: x, pages: x.priv ? x.pages : null }; render(); },
+  async contentPages() {
+    const m = S.modal; try { m.pages = await B.getPages(m.item.gid, m.item.id); } catch { toast('Pages indisponibles'); return; } render();
+  },
+  async contentDel() {
+    const x = S.modal.item;
+    if (!(await askConfirm({ title: 'Supprimer ce contenu ?', text: x.priv ? 'Il sera retiré de cet appareil.' : 'Il sera retiré pour toute la classe.', ok: 'Valider' }))) return;
+    try { if (x.priv) { await delDoc(x.id); S.docs = null; } else { await B.deleteContent(x.gid, x.id); S.contents[x.gid] = undefined; } toast('Supprimé'); } catch (e) { toast('Suppression impossible : ' + frError(e)); }
+    render();
+  },
   playStart(t) {
     const c = active(); const id = t.dataset.id; const p = progOf(c, id);
     if (p && !p.done && p.niveau === c.niveau && p.answers?.length) S.play = { childId: c.id, serie: id, seed: p.seed, items: makeSerie(id, c.niveau, p.seed), i: p.answers.length, answers: p.answers, fb: null };
@@ -794,7 +945,7 @@ const actions = {
   },
   closeModal() { const m = S.modal; S.modal = null; setError(''); if (m?.type === 'confirm') m.resolve(false); render(); },
   confirmYes() { const m = S.modal; S.modal = null; render(); if (m?.type === 'confirm') m.resolve(true); },
-  overlay(t, e) { if (e.target === t) actions.closeModal(); },
+  overlay(t, e) { if (e.target === t && S.modal?.type !== 'import') actions.closeModal(); },
   async delChild(t) {
     const c = S.children.find((k) => k.id === t.dataset.id);
     if (!c || !confirm(`Supprimer ${c.prenom} et tout son historique ?`)) return;
@@ -903,6 +1054,16 @@ async function importFiles(files) {
 }
 
 $app.addEventListener('change', (e) => {
+  if (e.target.id === 'impfile') {
+    const d = e.target.dataset; const files = [...e.target.files]; e.target.value = '';
+    startImport(files, { gid: d.gid || '', niveau: d.n, matiere: d.mat || 'maths', label: d.label || '' }); return;
+  }
+  if (e.target.closest('form[data-form=importSave]')) {
+    const f = e.target.closest('form');
+    if (e.target.id === 'i-mat' || e.target.closest('.lvls')) fillDomaines(f);
+    if (e.target.name === 'dest') { const w = f.querySelector('#i-rights-wrap'); if (w) w.hidden = e.target.value !== 'classe'; }
+    return;
+  }
   if (e.target.id === 'docfile') { importFiles([...e.target.files]); e.target.value = ''; return; }
   if (e.target.id === 'acct' && S.testMode) { LB.switchAcct(e.target.value); localStorage.removeItem('mc_active'); location.reload(); return; }
   if (e.target.id === 'g-ens') { const n = document.getElementById('g-new'); if (n) n.hidden = e.target.value !== '__new'; }
@@ -964,6 +1125,17 @@ $app.addEventListener('submit', async (e) => {
         toast(`Bienvenue ${prenom} !`);
       }
       S.modal = null; setError(''); render();
+    } else if (kind === 'importSave') {
+      collectImport(f); const v = IMP.vals;
+      const fail = (m) => { const e = f.querySelector('#i-err'); e.textContent = m; e.hidden = false; };
+      if (!v.title) return fail('Donnez un titre.');
+      if (v.text.trim().length < 3 && !(v.withPages && IMP.pages.length)) return fail('Le texte est vide : écrivez ou collez le contenu.');
+      if (!v.niveaux.length) return fail('Choisissez au moins un niveau.');
+      if (v.dest === 'classe' && !v.rights) return fail('Confirmez que vous avez le droit de partager ce contenu.');
+      const ok = await askConfirm({ title: v.dest === 'classe' ? 'Partager avec la classe ?' : 'Enregistrer pour vous ?',
+        text: `« ${v.title} » (${v.niveaux.join(', ')}) ${v.dest === 'classe' ? 'sera visible par tous les parents et l\'enseignant(e) de la classe.' : 'restera sur cet appareil.'}`, ok: 'Valider' });
+      if (!ok) { S.modal = { type: 'import', stage: 'review' }; render(); return; }
+      await saveImport();
     } else if (kind === 'playAnswer') {
       const v = f.querySelector('#pa').value; if (!v.trim()) return;
       await playAnswer(v);

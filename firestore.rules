@@ -123,6 +123,26 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      // Contenus partagés de la classe : lisibles par les membres, ajoutés par n'importe quel membre (parent ou enseignant)
+      match /contents/{cid} {
+        allow read: if isMember(gid);
+        allow create: if verified() && isMember(gid)
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.title is string && request.resource.data.title.size() <= 120
+          && request.resource.data.text is string && request.resource.data.text.size() <= 60000
+          && request.resource.data.niveaux is list && request.resource.data.niveaux.size() <= 5;
+        allow delete: if signedIn() && isMember(gid) && resource.data.authorUid == request.auth.uid;
+        allow update: if false;
+
+        match /pages/{n} {
+          allow read: if isMember(gid);
+          allow create: if verified() && isMember(gid) && request.resource.data.authorUid == request.auth.uid
+            && request.resource.data.img is string && request.resource.data.img.size() < 900000;
+          allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
+          allow update: if false;
+        }
+      }
+
       // Référent d'un enfant dans le groupe : le premier parent inscrit pour ce prénom + initiale
       match /kids/{key} {
         // Savoir si un enfant existe déjà (get seulement, jamais de liste) : permet de poser la question « est-ce le même enfant ? »
