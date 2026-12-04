@@ -1,5 +1,5 @@
 // Service worker : permet l'installation et l'ouverture hors connexion
-const V = 'aide-scolaire-v2';
+const V = 'aide-scolaire-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'backend.js',
   'firebase-config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'logo-texte.png', 'apple-touch-icon.png'];
 
@@ -25,7 +25,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin === location.origin) {
     // Fichiers de l'app : réseau d'abord (mises à jour rapides), cache en secours
     e.respondWith(
-      fetch(req).then((r) => {
+      fetch(req, { cache: 'no-cache' }).then((r) => {
         const copy = r.clone();
         caches.open(V).then((c) => c.put(req, copy));
         return r;
