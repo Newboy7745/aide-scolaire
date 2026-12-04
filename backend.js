@@ -217,6 +217,17 @@ async function firebaseBackend(cfg) {
     async postFeed(gid, { title, label }) {
       await fs.addDoc(fs.collection(db, 'classGroups', gid, 'feed'), { type: 'doc', title, label, authorUid: uid(), createdAt: Date.now() });
     },
+    // Devoirs faits (avec date et parent) et évaluations : partagés entre les parents d'un même enfant
+    async listDone(gid, key) {
+      const d = await fs.getDoc(gdoc(gid, 'done', key));
+      return d.exists() ? { items: d.data().items || {}, evals: d.data().evals || [] } : { items: {}, evals: [] };
+    },
+    async setDone(gid, key, cid, entry) {
+      const ref = gdoc(gid, 'done', key);
+      if (entry) await fs.setDoc(ref, { items: { [cid]: entry } }, { merge: true });
+      else { try { await fs.updateDoc(ref, { ['items.' + cid]: fs.deleteField() }); } catch { /* rien à retirer */ } }
+    },
+    async addEval(gid, key, entry) { await fs.setDoc(gdoc(gid, 'done', key), { evals: fs.arrayUnion(entry) }, { merge: true }); },
     async setFullName(gid, key, name) { await fs.updateDoc(fs.doc(db, 'classGroups', gid, 'members', uid()), { fullName: name }); },
     // Direction : toutes les classes d'une année scolaire
     async listAllGroups(annee) {
@@ -429,6 +440,9 @@ function localBackend() {
       return pub(g);
     },
     async listRoster(gid) { const g = findG(load(), gid); return rosterFrom(g ? g.members : []); },
+    async listDone(gid, key) { const g = findG(load(), gid); const x = (g && g.done && g.done[key]) || {}; return { items: x.items || {}, evals: x.evals || [] }; },
+    async setDone(gid, key, cid, entry) { const d = load(); const g = findG(d, gid); g.done = g.done || {}; const x = g.done[key] = g.done[key] || { items: {}, evals: [] }; if (entry) x.items[cid] = entry; else delete x.items[cid]; save(d); },
+    async addEval(gid, key, entry) { const d = load(); const g = findG(d, gid); g.done = g.done || {}; const x = g.done[key] = g.done[key] || { items: {}, evals: [] }; x.evals.push(entry); save(d); },
     async setFullName(gid, key, name) { const d = load(); const g = findG(d, gid); const m = g && g.members.find((x) => x.uid === acctId(d) && x.childKey === key); if (m) { m.fullName = name; save(d); } },
     async listAllGroups(annee) { return Object.values(load().groups || {}).filter((g) => g.annee === annee).map((g) => ({ ...g, members: undefined, pendingList: undefined, contents: undefined })); },
     async listContents(gid, myKey) {

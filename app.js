@@ -1,6 +1,7 @@
 import { CFG, configured, SHARE_URL, shareConfigured, TEACHER_DOMAIN, ADMIN_HASHES } from './firebase-config.js';
-import { readFiles, textToHtml } from './import.js';
-import { makeSerie, checkAnswer, seriesPour } from './exercises.js';
+import { readFiles, textToHtml, analyse } from './import.js';
+import { makeSerie, checkAnswer, showAnswer, seriesPour } from './exercises.js';
+import { generate, genCount, genCountText } from './gen.js';
 import { listDocs, putDoc, getDoc, delDoc, describeFile } from './docs.js';
 import { NIVEAUX, SUBJECTS, AVATARS, anneeScolaire, anneesDisponibles, niveauSuivant, domainesPour } from './data.js';
 import { createBackend, kidKey } from './backend.js';
@@ -12,7 +13,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const S = {
   ready: false, user: null, profile: null, children: [], activeId: null,
   tab: 'home', subject: null, modal: null, error: '', errorFor: '', notice: '', busy: false,
-  join: null, teachers: null, docs: null, play: null, contents: {}, rosters: {}, dirGroups: null, yearOk: false, testMode: false, isAdmin: false, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
+  join: null, teachers: null, docs: null, play: null, contents: {}, rosters: {}, done: {}, dirGroups: null, yearOk: false, testMode: false, isAdmin: false, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
 };
 let B, FB, LB;
 let deferredPrompt = null;
@@ -99,6 +100,7 @@ async function refreshAlerts() {
     await Promise.all(gids.map(async (gid) => {
       try { S.groups[gid] = { ...(S.groups[gid] || {}), pending: await B.listPending(gid) }; } catch { /* sans gravité */ }
     }));
+    for (const c of S.children.filter((k) => k.classe?.pending)) { try { await checkPending(c, true); } catch { /* sans gravité */ } }
     S.feed = (await Promise.all(gids.map((gid) => B.listFeed(gid).catch(() => [])))).flat().sort((a, b) => b.createdAt - a.createdAt);
     S.events = await B.listNotifs().catch(() => []);
   } catch { /* sans gravité */ }
@@ -511,7 +513,7 @@ function yearBanner(c) {
 }
 
 function homeView(c) {
-  const hw = contentsFor(c, classGid(c)).filter((x) => isHw(x) && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)) && !(c.faits && c.faits[x.id]));
+  const hw = contentsFor(c, classGid(c)).filter((x) => isHw(x) && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)) && !faitsOf(c)[x.id]);
   return `${yearBar()}${yearBanner(c)}
     <div class="card soft"><h3>📝 Devoirs</h3>${hw.length ? `<p class="muted">${hw.length} devoir${hw.length > 1 ? 's' : ''} ou évaluation${hw.length > 1 ? 's' : ''} à faire.</p><button class="btn small" data-a="tab" data-id="devoirs">Voir les devoirs</button>` : '<p class="muted">Rien à faire pour le moment 🎉</p>'}</div>
     <div class="section-title">Mes matières</div>
@@ -585,14 +587,20 @@ function contentsFor(c, gid) {
 }
 function contentRow(x) {
   const [, ic, lb] = kindOf(x.kind);
-  return `<div class="card row"><div class="avatar">${ic}</div><div class="grow"><b>${esc(x.title)}</b>
-    <p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}${x.priv ? ' · 🔒 privé' : x.aud === 'kids' ? ' · 👨‍👩‍👧 ' + (x.kidLabels ? esc(x.kidLabels.join(', ')) : 'pour votre famille') : x.fromTeacher ? ' · enseignant(e)' : ''}</p>
-    ${x.pour ? `<p class="muted">Pour le ${esc(fmtDate(x.pour))}</p>` : ''}${x.precision ? `<p class="muted">${esc(x.precision)}</p>` : ''}</div>
-    <button class="btn small" data-a="contentOpen" data-id="${esc(x.id)}">Ouvrir</button></div>`;
+  const who = x.priv ? '🔒 privé' : x.aud === 'kids' ? '👨‍👩‍👧 ' + (x.kidLabels ? esc(x.kidLabels.join(', ')) : 'votre famille') : x.fromTeacher ? 'Enseignant(e)' : '';
+  const pills = [`<span class="pill">${lb}</span>`, (x.niveaux || []).length ? `<span class="pill">${esc(x.niveaux.join(' · '))}</span>` : '', x.domaine ? `<span class="pill">${esc(x.domaine)}</span>` : '',
+    x.pour ? `<span class="pill gold">Pour ${esc(fmtShort(x.pour))}</span>` : '', who ? `<span class="pill ok">${who}</span>` : ''].join('');
+  return `<div class="card hw" data-a="contentOpen" data-id="${esc(x.id)}"><div class="hwt"><span class="ic">${ic}</span><b>${esc(x.title)}</b></div>
+    <div class="meta">${pills}</div>${x.precision ? `<p class="prec">${esc(x.precision)}</p>` : ''}</div>`;
 }
-function importButton(attrs, label = '➕ Ajouter un contenu (PDF, photo ou texte)') {
+function importButton(attrs, label = 'Ajouter un contenu') {
   if (ro()) return '';
-  return `<label class="btn soft filebtn">${label}<input id="impfile" type="file" accept=".pdf,.txt,.md,image/*" multiple hidden ${attrs}></label>
+  return `<p class="hint" style="margin:12px 0 0"><b>${label}</b> : choisissez d'où vient le document.</p>
+    <div class="srcbtns">
+      <label class="btn soft filebtn">📁 Fichiers<input class="impfile" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" multiple hidden ${attrs}></label>
+      <label class="btn soft filebtn">🖼️ Galerie<input class="impfile" type="file" accept="image/*" multiple hidden ${attrs}></label>
+      <label class="btn soft filebtn">📷 Photo<input class="impfile" type="file" accept="image/*" capture="environment" hidden ${attrs}></label>
+    </div>
     <p class="hint">Plusieurs photos ou pages choisies ensemble forment un seul contenu. L'application lit le texte et le met en forme ; vous relisez avant d'enregistrer.</p>`;
 }
 function contentsBlock(sub, c) {
@@ -600,7 +608,8 @@ function contentsBlock(sub, c) {
   const all = contentsFor(c, gid).filter((x) => x.matiere === sub.id);
   const mine = all.filter((x) => !(x.niveaux || []).length || x.niveaux.includes(c.niveau));
   const others = all.filter((x) => !mine.includes(x));
-  return `<div class="section-title">Contenus de la classe</div>
+  const subTxt = subjectText(c, sub.id);
+  return `${genButtons(`data-sub="${esc(sub.id)}"`, genCountText(subTxt))}<div class="section-title">Contenus de la classe</div>
     ${mine.map(contentRow).join('') || '<div class="card"><p class="muted">Aucun contenu pour ' + esc(c.niveau) + ' pour le moment.</p></div>'}
     ${others.length ? `<details class="card"><summary><b>Autres niveaux (${others.length})</b></summary>${others.map(contentRow).join('')}</details>` : ''}
     ${gid ? importButton(`data-gid="${esc(gid)}" data-n="${esc(c.niveau)}" data-mat="${esc(sub.id)}" data-label="${esc(labelFor(c))}"`) : '<p class="hint">Choisissez d\'abord la classe de l\'enfant (onglet Classe) pour ajouter des contenus.</p>'}`;
@@ -691,11 +700,14 @@ async function startImport(files, ctx) {
   if (S.modal?.type !== 'import' || !IMP) return;
   IMP.roster = await rJob;
   const head = r.text.split('\n').find((l) => l.startsWith('## '))?.slice(3);
-  const guess = /exercice|calcul|compl[eè]te|probl[eè]me/i.test(r.text) ? 'exercices' : /devoir/i.test(r.text) ? 'devoir' : 'lecon';
+  const an = analyse(r.text, files[0].name);
+  const guess = ctx.kind || an.kind || (/exercice|calcul|compl[eè]te|probl[eè]me/i.test(r.text) ? 'exercices' : /devoir/i.test(r.text) ? 'devoir' : 'lecon');
   const sentence = (t) => { const L = t.replace(/[^\p{L}]/gu, ''); return L && L === L.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; };
-  const title = sentence(head || files[0].name.replace(/\.[a-z0-9]+$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[_-]+/g, ' ')).slice(0, 100);
+  const today = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const title = guess === 'devoir' && an.pour ? `Devoirs du ${new Date(an.pour + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}`
+    : sentence(head || (an.genericName ? (guess === 'devoir' ? 'Devoirs' : 'Document') + ' du ' + today : files[0].name.replace(/\.[a-z0-9]+$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[_-]+/g, ' '))).slice(0, 100);
   IMP.pages = r.pages; IMP.notes = r.notes;
-  IMP.vals = { title, kind: ctx.kind || guess, pour: '', matiere: ctx.matiere || 'maths', domaine: '', niveaux: [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
+  IMP.vals = { title, kind: guess, pour: an.pour || '', matiere: (ctx.kind === 'devoir' || !ctx.matiere) && an.matiere ? an.matiere : (ctx.matiere || 'maths'), domaine: '', niveaux: [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
   S.modal = { type: 'import', stage: 'review' }; render();
 }
 async function saveImport() {
@@ -738,30 +750,53 @@ function findContent(id) {
 /* ---------- lecteur d'exercices : on peut quitter et reprendre plus tard ---------- */
 function playView() {
   const P = S.play; const c = S.children.find((k) => k.id === P.childId); const it = P.items[P.i];
-  const total = P.items.length; const finished = P.i >= total;
-  const serie = seriesPour(c.niveau).find((x) => x.id === P.serie);
-  const head = `<header class="top"><button class="back" data-a="playQuit">← Quitter (je reprendrai plus tard)</button><h1>${serie.ic} ${esc(serie.nom)}</h1>
+  const total = P.items.length; const finished = P.i >= total; const ev = P.mode === 'eval';
+  const head = `<header class="top"><button class="back" data-a="playQuit">← Quitter (je reprendrai plus tard)</button><h1>${P.meta.ic} ${esc(P.meta.nom)}</h1>
     <p class="sub">${esc(c.prenom)} · ${finished ? 'Terminé' : `question ${P.i + 1} sur ${total}`}</p></header>`;
   const bar = `<div class="bar"><i style="width:${Math.round((Math.min(P.i + (P.fb ? 1 : 0), total) / total) * 100)}%"></i></div>`;
   if (finished) {
-    const ok = P.answers.filter((a) => a.ok).length;
-    return `${head}<main class="main">${bar}<div class="card empty"><div class="big">${ok >= 8 ? '🏆' : ok >= 5 ? '👏' : '💪'}</div><h3>${ok} / ${total}</h3>
-      <p class="muted">${ok === total ? 'Parfait !' : 'Bravo pour ton travail. On peut recommencer avec de nouvelles questions.'}</p>
-      <button class="btn" data-a="playAgain">Rejouer avec de nouvelles questions</button><button class="btn ghost" data-a="playQuit">Retour</button></div></main>`;
+    const ok = P.answers.filter((a) => a.ok).length; const note = Math.round((ok / total) * 40) / 2;
+    const wrong = P.answers.map((a, k) => (a.ok ? '' : `<div class="corr"><b>${k + 1}.</b> ${esc(P.items[k].q.replace(/\n/g, ' '))}<br>Ta réponse : <span class="red"><s>${esc(a.v || '—')}</s></span> → <b>${esc(showAnswer(P.items[k]))}</b>${P.items[k].expl ? `<br><span class="muted">${esc(P.items[k].expl)}</span>` : ''}</div>`)).join('');
+    return `${head}<main class="main">${bar}<div class="card empty"><div class="big">${ok / total >= 0.8 ? '🏆' : ok / total >= 0.5 ? '👏' : '💪'}</div>
+      <h3>${ev ? `Note : ${note} / 20` : `${ok} / ${total}`}</h3><p class="muted">${ok} bonne${ok > 1 ? 's' : ''} réponse${ok > 1 ? 's' : ''} sur ${total}${ev ? ' · enregistré avec la date et le parent' : ''}.</p>
+      ${ok === total ? '<p class="muted">Aucune faute, bravo !</p>' : ''}</div>
+      ${wrong ? `<div class="section-title">À corriger</div>${wrong}` : ''}
+      <button class="btn" data-a="playAgain">${ev ? 'Refaire une évaluation' : 'Rejouer avec de nouvelles questions'}</button><button class="btn ghost" data-a="playQuit">Retour</button></main>`;
   }
-  const fb = P.fb ? `<p class="fb ${P.fb.ok ? 'ok' : 'ko'}">${P.fb.ok ? '✅ Bravo !' : `❌ Pas tout à fait. La bonne réponse : <b>${esc(String(it.a))}</b>`}</p>
+  const fb = !ev && P.fb ? `<p class="fb ${P.fb.ok ? 'ok' : 'ko'}">${P.fb.ok ? '✅ Bravo !' : `❌ Pas tout à fait. La bonne réponse : <b>${esc(showAnswer(it))}</b>`}</p>${!P.fb.ok && it.expl ? `<p class="muted">${esc(it.expl)}</p>` : ''}
     <button class="btn" data-a="playNext" autofocus>${P.i + 1 >= total ? 'Voir mon résultat' : 'Question suivante'}</button>` : '';
-  const input = P.fb ? '' : it.type === 'cmp'
+  const input = P.fb && !ev ? '' : it.type === 'cmp'
     ? `<div class="cmpbtns">${['<', '=', '>'].map((v) => `<button class="btn" data-a="playCmp" data-v="${v}">${v}</button>`).join('')}</div><p class="hint">Choisis : plus petit (<), égal (=) ou plus grand (>).</p>`
-    : `<form data-form="playAnswer"><input id="pa" inputmode="numeric" autocomplete="off" autofocus placeholder="Ta réponse"><button class="btn" type="submit">Valider</button></form>`;
-  return `${head}<main class="main">${bar}<div class="card qcard"><p class="q">${esc(it.q)}</p>${input}${fb}</div></main>`;
+    : it.type === 'qcm' ? `<div class="opts">${it.opts.map((o, k) => `<button class="btn ghost" data-a="playOpt" data-k="${k}">${esc(o)}</button>`).join('')}</div>`
+    : `<form data-form="playAnswer"><input id="pa" ${it.type === 'text' ? 'autocapitalize="none" spellcheck="false"' : 'inputmode="numeric"'} autocomplete="off" autofocus placeholder="Ta réponse"><button class="btn" type="submit">Valider</button></form>`;
+  return `${head}<main class="main">${bar}<div class="card qcard"><p class="q" style="white-space:pre-line">${esc(it.q)}</p>${input}${fb}</div></main>`;
 }
 async function playSave(done) {
   const P = S.play; const c = S.children.find((k) => k.id === P.childId); if (!c) return;
-  const ok = P.answers.filter((a) => a.ok).length; const prev = progOf(c, P.serie);
+  const ok = P.answers.filter((a) => a.ok).length; const prev = progOf(c, P.key);
   const entry = { niveau: c.niveau, seed: P.seed, answers: P.answers, done: !!done, best: done ? Math.max(prev?.best ?? 0, ok) : prev?.best ?? null, at: Date.now() };
-  try { await saveChild({ ...c, progress: { ...(c.progress || {}), [P.serie]: entry } }); } catch { toast('Avancée non enregistrée (hors connexion ?)'); }
+  let upd = { ...c, progress: { ...(c.progress || {}), [P.key]: entry } };
+  if (done && P.mode === 'eval' && !P.saved) {
+    P.saved = true;
+    const ev = { at: Date.now(), titre: P.meta.nom.replace(/^Évaluation : /, ''), note: Math.round((ok / P.items.length) * 40) / 2, by: roleLabel(S.profile), ms: Date.now() - (P.t0 || Date.now()) };
+    const ck = doneKey(c);
+    if (ck) {
+      try { await B.addEval(classGid(c), childKeyOf(c), ev); const d = S.done[ck] && S.done[ck] !== 'loading' ? S.done[ck] : { items: {}, evals: [] }; d.evals.push(ev); S.done[ck] = d; } catch { upd.evals = [...(c.evals || []), ev]; }
+    } else upd.evals = [...(c.evals || []), ev];
+  }
+  try { await saveChild(upd); } catch { toast('Avancée non enregistrée (hors connexion ?)'); }
 }
+
+// Source de texte d'un exercice généré : un contenu précis, ou l'ensemble des leçons d'une matière pour le niveau de l'enfant
+function subjectText(c, matiere) {
+  const gid = classGid(c);
+  return contentsFor(c, gid).filter((x) => x.matiere === matiere && x.kind !== 'devoir' && x.kind !== 'eval' && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau))).map((x) => x.text || '').join('\n');
+}
+function genSource(c, d) {
+  if (d.sub) { const text = subjectText(c, d.sub); const m = SUBJECTS.find((x) => x.id === d.sub); return { key: 'sub-' + d.sub, title: `Mes leçons de ${m ? m.nom.toLowerCase() : d.sub}`, text }; }
+  const x = findContent(d.id); return x ? { key: x.id, title: x.title, text: x.text || '' } : null;
+}
+const genButtons = (data, count) => (count >= 3 && !ro() ? `<div class="act" style="margin:12px 0 0"><button class="btn small" data-a="genStart" ${data} data-mode="train">✏️ S'entraîner</button><button class="btn small soft" data-a="genStart" ${data} data-mode="eval">🎯 Évaluation</button></div>` : '');
 
 /* ---------- devoirs et évaluations ---------- */
 const isHw = (x) => x.kind === 'devoir' || x.kind === 'eval';
@@ -769,19 +804,36 @@ const fmtDate = (iso) => { const d = new Date(iso + 'T12:00:00'); return Number.
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 // À faire d'abord par date (sans date à la fin), puis du plus récent au plus ancien
 const hwSort = (a, b) => (a.pour || '9999').localeCompare(b.pour || '9999') || (b.createdAt || 0) - (a.createdAt || 0);
+const fmtShort = (iso) => { const d = new Date(iso + 'T12:00:00'); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }); };
+const fmtStamp = (ts) => { const d = new Date(ts); return `${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
+// Devoirs faits : partagés entre les deux parents de l'enfant quand il est dans une classe, sinon gardés sur l'appareil
+const doneKey = (c) => { const gid = classGid(c); return gid ? cKey(gid, childKeyOf(c)) : null; };
+function loadDone(c) {
+  const ck = doneKey(c); if (!ck || S.done[ck] !== undefined) return;
+  S.done[ck] = 'loading';
+  B.listDone(classGid(c), childKeyOf(c)).then((d) => { S.done[ck] = d; render(); }).catch(() => { S.done[ck] = { items: {}, evals: [] }; });
+}
+function faitsOf(c) {
+  const out = {};
+  Object.entries(c.faits || {}).forEach(([k, v]) => { out[k] = typeof v === 'number' ? { at: v, by: '' } : v; });
+  const ck = doneKey(c); if (ck) { loadDone(c); const d = S.done[ck]; if (d && d !== 'loading') Object.assign(out, d.items); }
+  return out;
+}
+const evalsOf = (c) => { const ck = doneKey(c); const d = ck && S.done[ck]; return [...(d && d !== 'loading' ? d.evals : []), ...(c.evals || [])].sort((a, b) => b.at - a.at); };
 function hwRow(x, c) {
   const [, ic, lb] = kindOf(x.kind); const sub = SUBJECTS.find((m) => m.id === x.matiere);
-  const done = c && c.faits && c.faits[x.id]; const late = x.pour && !done && x.pour < todayISO();
-  return `<div class="card row"><div class="avatar">${ic}</div><div class="grow"><b>${esc(x.title)}</b>
-    <p class="muted">${lb}${sub ? ' · ' + esc(sub.nom) : ''}${(x.niveaux || []).length ? ' · ' + esc(x.niveaux.join(', ')) : ''}</p>
-    ${x.pour ? `<p class="${late ? 'err' : 'muted'}">Pour le ${esc(fmtDate(x.pour))}${late ? ' · en retard' : ''}</p>` : ''}
-    ${x.precision ? `<p class="muted">${esc(x.precision)}</p>` : ''}</div>
-    <div class="cmpbtns"><button class="btn small" data-a="contentOpen" data-id="${esc(x.id)}">Ouvrir</button>
-    ${c && !ro() ? `<button class="btn small ${done ? 'ghost' : 'soft'}" data-a="hwDone" data-id="${esc(x.id)}">${done ? '↩ À refaire' : '✔ Fait'}</button>` : ''}</div></div>`;
+  const dn = c ? faitsOf(c)[x.id] : null; const late = x.pour && !dn && x.pour < todayISO();
+  const pills = [`<span class="pill">${lb}</span>`, sub ? `<span class="pill">${esc(sub.nom)}</span>` : '', (x.niveaux || []).length ? `<span class="pill">${esc(x.niveaux.join(' · '))}</span>` : '',
+    x.pour ? `<span class="pill ${late ? 'late' : 'gold'}">Pour ${esc(fmtShort(x.pour))}${late ? ' · en retard' : ''}</span>` : ''].join('');
+  const gen = c && !ro() && genCount(x) >= 3 ? `<button class="btn small soft" data-a="genStart" data-id="${esc(x.id)}" data-mode="train">✏️ S'entraîner</button>` : '';
+  return `<div class="card hw" data-a="contentOpen" data-id="${esc(x.id)}"><div class="hwt"><span class="ic">${ic}</span><b>${esc(x.title)}</b></div>
+    <div class="meta">${pills}</div>${x.precision ? `<p class="prec">${esc(x.precision)}</p>` : ''}
+    ${dn ? `<p class="stamp">✔ Fait le ${esc(fmtStamp(dn.at))}${dn.by ? ' · ' + esc(dn.by) : ''}</p>` : ''}
+    ${c && !ro() ? `<div class="act"><button class="btn small ${dn ? 'ghost' : ''}" data-a="hwDone" data-id="${esc(x.id)}">${dn ? '↩ À refaire' : '✔ Fait'}</button>${gen}</div>` : ''}</div>`;
 }
 function hwButtons(attrs) {
   return ro() ? '' : `<button class="btn" data-a="hwWrite" ${attrs}>✍️ Écrire un devoir</button>
-    ${importButton(attrs + ' data-kind="devoir"', '📷 Ajouter depuis une photo, un PDF ou un texte')}`;
+    ${importButton(attrs + ' data-kind="devoir"', 'Ou ajouter un devoir depuis un document')}`;
 }
 function devoirsView() {
   const c = active(); const gid = classGid(c);
@@ -791,12 +843,15 @@ function devoirsView() {
       <p class="muted">Choisissez la classe de l'enfant (onglet Classe) pour retrouver ici les devoirs et évaluations partagés.</p></div>`;
   }
   const all = contentsFor(c, gid).filter((x) => isHw(x) && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)));
-  const todo = all.filter((x) => !(c.faits && c.faits[x.id])).sort(hwSort);
-  const done = all.filter((x) => c.faits && c.faits[x.id]).sort((a, b) => c.faits[b.id] - c.faits[a.id]);
+  const F = faitsOf(c);
+  const todo = all.filter((x) => !F[x.id]).sort(hwSort);
+  const done = all.filter((x) => F[x.id]).sort((a, b) => F[b.id].at - F[a.id].at);
+  const evs = evalsOf(c);
   const attrs = gid ? `data-gid="${esc(gid)}" data-n="${esc(c.niveau)}" data-mat="francais" data-label="${esc(labelFor(c))}"` : '';
   return `<div class="section-title">À faire (${todo.length})</div>
     ${todo.map((x) => hwRow(x, c)).join('') || '<div class="card"><p class="muted">Rien à faire pour le moment 🎉</p></div>'}
     ${done.length ? `<details class="card"><summary><b>Déjà faits (${done.length})</b></summary>${done.map((x) => hwRow(x, c)).join('')}</details>` : ''}
+    ${evs.length ? `<div class="section-title">Évaluations faites</div><div class="card">${evs.slice(0, 15).map((v) => `<div class="evrow"><span><b>${esc(v.titre)}</b><br><span class="muted">${esc(fmtStamp(v.at))}${v.by ? ' · ' + esc(v.by) : ''}</span></span><b>${esc(String(v.note))}/20</b></div>`).join('')}</div>` : ''}
     ${gid ? hwButtons(attrs) : ''}`;
 }
 
@@ -1004,6 +1059,7 @@ function modalView() {
     inner = `<h2>${esc(x.title)}</h2><p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}</p>
       ${x.pour ? `<p class="note">Pour le ${esc(fmtDate(x.pour))}</p>` : ''}${x.precision ? `<p class="note">${esc(x.precision)}</p>` : ''}<div class="ctext">${textToHtml(x.text, esc)}</div>
       ${n ? (m.pages ? m.pages.map((img) => `<img class="pg" src="${img}" alt="">`).join('') : `<button class="btn ghost" data-a="contentPages">Voir les pages (${n})</button>`) : ''}
+      ${active() ? genButtons(`data-id="${esc(x.id)}"`, genCount(x)) : ''}
       ${canDelete(x) ? '<button class="btn danger" data-a="contentDel">Supprimer</button>' : ''}`;
   } else if (m.type === 'confirm') {
     inner = `<h2>${esc(m.title)}</h2><p class="muted" style="margin:10px 0 16px">${esc(m.text)}</p>
@@ -1029,8 +1085,9 @@ function askConfirm({ title, text, ok = 'Valider' }) {
 async function playAnswer(raw) {
   const P = S.play; if (!P || P.fb) return;
   const it = P.items[P.i]; const ok = checkAnswer(it, raw);
-  P.answers.push({ v: String(raw).trim(), ok }); P.fb = { ok };
-  render(); await playSave(false);
+  P.answers.push({ v: String(raw).trim(), ok });
+  if (P.mode === 'eval') { P.i += 1; const fin = P.i >= P.items.length; render(); await playSave(fin); return; }
+  P.fb = { ok }; render(); await playSave(false);
 }
 
 /* ================================================================ actions */
@@ -1085,11 +1142,29 @@ const actions = {
   hwWrite(t) { startWrite(importCtx(t.dataset)); },
   async hwDone(t) {
     const c = S.children.find((k) => k.id === active()?.id); if (!c) return;
-    const faits = { ...(c.faits || {}) }; if (faits[t.dataset.id]) delete faits[t.dataset.id]; else faits[t.dataset.id] = Date.now();
-    await saveChild({ ...c, faits }); render();
+    const cid = t.dataset.id; const was = !!faitsOf(c)[cid];
+    const entry = was ? null : { at: Date.now(), by: roleLabel(S.profile) };
+    const ck = doneKey(c);
+    if (ck) {
+      const d = S.done[ck] && S.done[ck] !== 'loading' ? S.done[ck] : { items: {}, evals: [] };
+      if (entry) d.items[cid] = entry; else delete d.items[cid];
+      S.done[ck] = d; render();
+      try { await B.setDone(classGid(c), childKeyOf(c), cid, entry); } catch (e) { toast('Non enregistré : ' + frError(e)); delete S.done[ck]; render(); }
+    } else {
+      const faits = { ...(c.faits || {}) }; if (entry) faits[cid] = entry; else delete faits[cid];
+      await saveChild({ ...c, faits }); render();
+    }
   },
-  tgSwitch(t) { S.tg = t.dataset.id; render(); },
-  switch(t) { S.activeId = t.dataset.id; localStorage.setItem('mc_active', S.activeId); S.subject = null; render(); },
+  async tgSwitch(t) {
+    const g = teacherGroupList().find((x) => x.gid === t.dataset.id); if (!g || g.gid === (S.tg || teacherGroupList()[0]?.gid)) return;
+    if (!(await askConfirm({ title: `Afficher la classe de ${g.niveau} ?`, text: `Vous allez voir les élèves, les contenus et les devoirs de votre classe de ${g.niveau}.`, ok: `Afficher ${g.niveau}` }))) return;
+    S.tg = g.gid; render();
+  },
+  async switch(t) {
+    const k = S.children.find((x) => x.id === t.dataset.id); if (!k || k.id === active()?.id) return;
+    if (!(await askConfirm({ title: `Afficher ${k.prenom} ?`, text: `Vous allez voir les leçons, les devoirs et les résultats de ${k.prenom} (${k.niveau}).`, ok: `Afficher ${k.prenom}` }))) return;
+    S.activeId = k.id; localStorage.setItem('mc_active', S.activeId); S.subject = null; render();
+  },
   tab(t) {
     S.tab = t.dataset.id; S.subject = null; setError(''); render(); window.scrollTo(0, 0);
     const c = active();
@@ -1111,15 +1186,31 @@ const actions = {
     render();
   },
   playStart(t) {
-    const c = active(); const id = t.dataset.id; const p = progOf(c, id);
-    if (p && !p.done && p.niveau === c.niveau && p.answers?.length) S.play = { childId: c.id, serie: id, seed: p.seed, items: makeSerie(id, c.niveau, p.seed), i: p.answers.length, answers: p.answers, fb: null };
-    else { const seed = (Date.now() % 1000000) + 1; S.play = { childId: c.id, serie: id, seed, items: makeSerie(id, c.niveau, seed), i: 0, answers: [], fb: null }; }
+    const c = active(); const id = t.dataset.id; const p = progOf(c, id); const serie = seriesPour(c.niveau).find((x) => x.id === id);
+    const base = { childId: c.id, serie: id, key: id, mode: 'train', meta: { ic: serie.ic, nom: serie.nom }, t0: Date.now(), fb: null };
+    if (p && !p.done && p.niveau === c.niveau && p.answers?.length) S.play = { ...base, seed: p.seed, items: makeSerie(id, c.niveau, p.seed), i: p.answers.length, answers: p.answers };
+    else { const seed = (Date.now() % 1000000) + 1; S.play = { ...base, seed, items: makeSerie(id, c.niveau, seed), i: 0, answers: [] }; }
+    render(); window.scrollTo(0, 0);
+  },
+  // Exercices ou évaluation générés à partir du texte d'un contenu (ou de toutes les leçons d'une matière)
+  genStart(t) {
+    const c = active(); if (!c) return; const mode = t.dataset.mode === 'eval' ? 'eval' : 'train';
+    const src = genSource(c, t.dataset); if (!src) return;
+    const key = `g:${src.key}:${mode}`; const p = progOf(c, key); const n = mode === 'eval' ? 20 : 10;
+    const resume = p && !p.done && p.answers?.length;
+    const seed = resume ? p.seed : (Date.now() % 1000000) + 1;
+    const items = generate(src.text, { seed, n });
+    if (items.length < 3) { toast('Pas assez de matière dans ce texte pour créer des questions.'); return; }
+    S.modal = null;
+    S.play = { childId: c.id, serie: key, key, mode, src: { ...t.dataset }, seed, items, i: resume ? Math.min(p.answers.length, items.length) : 0, answers: resume ? p.answers : [], fb: null, t0: Date.now(),
+      meta: { ic: mode === 'eval' ? '🎯' : '✏️', nom: (mode === 'eval' ? 'Évaluation : ' : '') + src.title } };
     render(); window.scrollTo(0, 0);
   },
   playQuit() { S.play = null; render(); },
-  playAgain() { const c = active(); const id = S.play.serie; S.play = null; actions.playStart({ dataset: { id } }); },
+  playAgain() { const P = S.play; S.play = null; if (P.src) actions.genStart({ dataset: P.src }); else actions.playStart({ dataset: { id: P.serie } }); },
   async playNext() { S.play.i += 1; S.play.fb = null; const fin = S.play.i >= S.play.items.length; render(); if (fin) await playSave(true); },
   async playCmp(t) { await playAnswer(t.dataset.v); },
+  async playOpt(t) { const it = S.play.items[S.play.i]; await playAnswer(it.opts[Number(t.dataset.k)]); },
   async docOpen(t) {
     const d = await getDoc(t.dataset.id); if (!d) return toast('Document introuvable sur cet appareil');
     const url = URL.createObjectURL(d.blob); const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.download = d.name; document.body.appendChild(a); a.click(); a.remove();
@@ -1241,7 +1332,7 @@ function frError(e) {
 }
 
 /* ---------- événements ---------- */
-const RO_BLOCKED = new Set(['addChild', 'editChild', 'delChild', 'playStart', 'playAgain', 'yearUp', 'yearStay', 'leaveClass', 'teacherOpen', 'docDone', 'docDel', 'contentDel', 'joinSame', 'joinOther', 'approve', 'reject', 'cancelJoin', 'hwDone', 'hwWrite']);
+const RO_BLOCKED = new Set(['addChild', 'editChild', 'delChild', 'playStart', 'playAgain', 'yearUp', 'yearStay', 'leaveClass', 'teacherOpen', 'docDone', 'docDel', 'contentDel', 'joinSame', 'joinOther', 'approve', 'reject', 'cancelJoin', 'hwDone', 'hwWrite', 'genStart']);
 $app.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-a]');
   if (!t) return;
@@ -1266,8 +1357,8 @@ async function importFiles(files) {
   S.docs = null; toast(`${n} document${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}`); render();
 }
 
-$app.addEventListener('change', (e) => {
-  if (e.target.id === 'impfile') {
+$app.addEventListener('change', async (e) => {
+  if (e.target.classList?.contains('impfile')) {
     const d = e.target.dataset; const files = [...e.target.files]; e.target.value = '';
     startImport(files, importCtx(d)); return;
   }
@@ -1279,7 +1370,12 @@ $app.addEventListener('change', (e) => {
     return;
   }
   if (e.target.id === 'docfile') { importFiles([...e.target.files]); e.target.value = ''; return; }
-  if (e.target.id === 'acct' && S.testMode) { LB.switchAcct(e.target.value); localStorage.removeItem('mc_active'); location.reload(); return; }
+  if (e.target.id === 'acct' && S.testMode) {
+    const sel = e.target; const next = sel.value; const label = sel.options[sel.selectedIndex].text; const cur = LB.getAcct();
+    sel.value = cur;
+    if (!(await askConfirm({ title: 'Changer de profil ?', text: `Vous allez passer sur « ${label} ». Rien n'est enregistré en ligne.`, ok: 'Changer de profil' }))) return;
+    LB.switchAcct(next); localStorage.removeItem('mc_active'); location.reload(); return;
+  }
   if (e.target.id === 'g-ens') { const n = document.getElementById('g-new'); if (n) n.hidden = e.target.value !== '__new'; }
 });
 

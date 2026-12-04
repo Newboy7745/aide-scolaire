@@ -15,10 +15,73 @@ async function loadOcr(log) {
   if (!globalThis.Tesseract) {
     await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = TESS; s.onload = ok; s.onerror = () => ko(new Error('Lecture des photos indisponible (connexion nécessaire).')); document.head.appendChild(s); });
   }
-  if (!tessWorker) tessWorker = await globalThis.Tesseract.createWorker('fra', 1, { logger: (m) => { if (m.status === 'recognizing text') log?.(Math.round(m.progress * 100)); } });
+  if (!tessWorker) {
+    tessWorker = await globalThis.Tesseract.createWorker('fra', 1, { logger: (m) => { if (m.status === 'recognizing text') log?.(Math.round(m.progress * 100)); } });
+    try { await tessWorker.setParameters({ preserve_interword_spaces: '1', user_defined_dpi: '300' }); } catch { /* réglage facultatif */ }
+  }
   return tessWorker;
 }
-async function ocr(canvas, log) { const w = await loadOcr(log); return (await w.recognize(canvas)).data.text || ''; }
+// Préparation de l'image pour la lecture : agrandie si petite (captures de téléphone), en niveaux de gris, contraste étiré
+function enhance(src) {
+  const k = src.width < 1600 ? Math.min(2.5, 2400 / src.width) : 1;
+  const c = document.createElement('canvas'); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height);
+  const im = g.getImageData(0, 0, c.width, c.height); const d = im.data; const hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4) { const y = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0; d[i] = d[i + 1] = d[i + 2] = y; hist[y]++; }
+  const tot = c.width * c.height; let lo = 0, hi = 255, acc = 0;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > tot * 0.01) { lo = v; break; } }
+  acc = 0; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > tot * 0.01) { hi = v; break; } }
+  const span = Math.max(40, hi - lo);
+  for (let i = 0; i < d.length; i += 4) { const y = Math.max(0, Math.min(255, ((d[i] - lo) * 255 / span) | 0)); d[i] = d[i + 1] = d[i + 2] = y; }
+  g.putImageData(im, 0, 0); return c;
+}
+async function ocr(canvas, log) { const w = await loadOcr(log); return clean((await w.recognize(enhance(canvas))).data.text || ''); }
+
+/* Nettoyage du texte lu sur une photo ou une capture d'écran : barres du téléphone, lignes parasites, codes mal lus */
+const NAVW = /^(accueil|messagerie|cahier|de|textes|mes|applis|menu)$/i;
+export function denoise(text) {
+  const out = [];
+  for (const l of String(text || '').split('\n')) {
+    const t = l.trim(); if (!t) { out.push(''); continue; }
+    const words = t.split(/\s+/); const letters = (t.match(/\p{L}/gu) || []).length;
+    if (/^(\d{1,2}\s?[:h]\s?\d{2}|\d{1,3}\s?%|[45]g|lte|wi-?fi)$/i.test(t)) continue;
+    if (words.length >= 2 && words.filter((w) => NAVW.test(w)).length >= Math.min(words.length, 3)) continue;
+    if (/^[<‹←>\s]*cahier de textes\s*$/i.test(t) || /^[\W_]*devoir fait\s*$/i.test(t) || /^pour\s+(lun|mar|mer|jeu|ven|sam|dim)/i.test(t)) continue;
+    if (letters < Math.max(2, t.length * 0.45) && !/^\d+\s*[.)]/.test(t) && !/\d\s*[x×+−÷*:]\s*\d/.test(t)) continue;
+    out.push(t);
+  }
+  return out.join('\n');
+}
+// Corrige les confusions fréquentes dans les codes « VOC4 » (A lu à la place de 4, minuscules…) et écrit les multiplications proprement
+export function fixCodes(text) {
+  const prefixes = new Set(); String(text).replace(/\b([A-Za-z]{2,5})\d\b/g, (m, p) => { if ((p.match(/[A-Z]/g) || []).length >= 2) prefixes.add(p.toUpperCase()); return m; });
+  const L2D = { A: '4', S: '5', O: '0', I: '1', B: '8', G: '6', Z: '2', T: '7', l: '1' };
+  return String(text).replace(/\b([A-Za-z]{2,5})([0-9A-Za-z])\b/g, (m, p, d) => {
+    const up = p.toUpperCase(); if (!prefixes.has(up)) return m;
+    if (/\d/.test(d)) return up + d;
+    return L2D[d] && /^[A-Z]$/.test(d) || d === 'l' ? up + L2D[d] : m;
+  }).replace(/(\d)\s*[x×]\s*(\d)/g, '$1 × $2');
+}
+const clean = (t) => fixCodes(denoise(t));
+
+/* Repérages utiles : « Pour lun. 7 déc. », matière, type de document */
+const MOIS = { janv: 1, janvier: 1, fevr: 2, fevrier: 2, mars: 3, avr: 4, avril: 4, mai: 5, juin: 6, juil: 7, juillet: 7, aout: 8, sept: 9, septembre: 9, oct: 10, octobre: 10, nov: 11, novembre: 11, dec: 12, decembre: 12 };
+const nf = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function findPour(raw) {
+  const m = nf(raw).match(/pour\s+(?:le\s+)?(?:lun|mar|mer|jeu|ven|sam|dim)[a-z]*\.?\s+(\d{1,2})\s+([a-z]+)/);
+  if (!m || !MOIS[m[2]]) return '';
+  const now = new Date(); let y = now.getFullYear(); const d = new Date(y, MOIS[m[2]] - 1, Number(m[1]));
+  if (d < new Date(now.getTime() - 120 * 864e5)) y += 1;
+  return `${y}-${String(MOIS[m[2]]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+}
+const MATS = [['maths', /calc|math|probl[eè]me|g[eé]om[eé]trie|multiplic|division|addition|soustract|fraction|nombre/], ['francais', /fran[cç]ais|dict[eé]e|conjug|vocab|voc\d|grammaire|orthograph|lecture|poésie|poesie|r[eé]daction/],
+  ['histoire', /histoire/], ['geographie', /g[eé]o(graphie)?\b/], ['sciences', /science|technolog/], ['anglais', /anglais|english/], ['emc', /\bemc\b|morale|civique/]];
+export function analyse(raw, fileName = '') {
+  const t = nf(raw); const pour = findPour(raw);
+  const score = MATS.map(([id, re]) => [id, (t.match(new RegExp(re.source, 'g')) || []).length]).sort((a, b) => b[1] - a[1]);
+  const generic = /^(img|image|screenshot|capture|photo|pxl|dsc|scan|signal|whatsapp|\d{4,})/i.test(String(fileName).replace(/^[0-9a-f]{8}-/i, ''));
+  return { pour, kind: pour || /cahier de textes/.test(t) ? 'devoir' : '', matiere: score[0][1] ? score[0][0] : '', genericName: generic };
+}
 
 function toCanvas(src, maxW) {
   const w0 = src.width || src.videoWidth, h0 = src.height || src.videoHeight; const k = Math.min(1, maxW / w0);

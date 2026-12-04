@@ -62,8 +62,15 @@ export function makeSerie(id, niveau, seed, n = 10) {
   const r = rng(seed);
   return Array.from({ length: n }, () => one(id, niveau, r));
 }
+const clean = (x) => String(x ?? '').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').trim().replace(/[.;:!]+$/, '');
 export function checkAnswer(item, raw) {
-  const v = String(raw ?? '').trim().replace(/\s| | /g, '');
-  if (item.type === 'cmp') return v === item.a;
+  if (item.type === 'cmp') return String(raw).trim() === item.a;
+  if (item.type === 'qcm') return String(raw) === String(item.a);
+  if (item.type === 'text') {
+    const strip = (x) => (item.loose ? clean(x).replace(/[^\p{L}]/gu, '') : clean(x));
+    const v = strip(raw); return v !== '' && [item.a, ...(item.alt || [])].some((c) => strip(c) === v);
+  }
+  const v = String(raw ?? '').trim().replace(/\s|\u00a0|\u202f/g, '');
   return v !== '' && Number(v.replace(',', '.')) === item.a;
 }
+export const showAnswer = (item) => (typeof item.a === 'number' ? item.a.toLocaleString('fr-FR') : String(item.a));

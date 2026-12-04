@@ -92,6 +92,11 @@ service cloud.firestore {
       allow read: if isMember(gid) || isDirectionMail();
       allow update, delete: if false;
 
+      // Devoirs faits et résultats d'évaluation d'un enfant : partagés entre ses deux parents, personne d'autre
+      match /done/{key} {
+        allow read, write: if isMember(gid) && myKey(gid) == key;
+      }
+
       match /members/{uid} {
         // Un parent ne lit que sa propre fiche : aucune liste d'enfants ni de parents. Seuls l'enseignant(e) du groupe et la direction voient la liste des élèves.
         allow read: if signedIn() && (request.auth.uid == uid || isGroupTeacher(gid) || isDirectionMail());
