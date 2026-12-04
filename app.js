@@ -25,7 +25,6 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => $toast.classList.remove('show'), 3200);
 }
 
-const noAccount = () => configured && B === LB;
 const active = () => S.children.find((c) => c.id === S.activeId) || S.children[0] || null;
 const curYear = anneeScolaire();
 
@@ -36,7 +35,8 @@ async function boot() {
   if (configured) {
     try { FB = await createBackend(CFG, true); } catch { FB = null; S.fbDown = true; }
   }
-  B = (!FB || localStorage.getItem('mc_mode') === 'local') ? LB : FB;
+  localStorage.removeItem('mc_mode');
+  B = FB || LB;
   const handler = (which) => async (user) => {
     if (B !== which) return;
     S.user = user;
@@ -85,12 +85,12 @@ function loginView() {
     ${S.fbDown ? '' : `<button class="btn google" data-a="google">
       <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 12-2.1 16-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
       Continuer avec Google</button>
+      <p class="hint" style="text-align:center;margin:6px 0 0">Un seul clic, rien à créer. Vos enfants et leur historique se retrouvent sur tous vos appareils.</p>
     ${S.mailOpen ? mailForm() : `<button class="btn ghost" data-a="showmail">✉️ Continuer avec une autre adresse mail</button>`}`}
     ${S.error && !S.mailOpen ? `<p class="err">${esc(S.error)}</p>` : ''}
-    <p class="sep">Gmail, Hotmail, Outlook, Yahoo… toutes les adresses fonctionnent.<br>Avec Google : un seul clic, rien à créer.</p>
-    ${!local ? `<button class="btn ghost" data-a="local" style="margin-top:14px">👤 Continuer sans compte</button>
-      <p class="hint" style="text-align:center">Sans compte, les enfants et l'historique restent sur cet appareil uniquement, et les groupes de classe ne sont pas disponibles.</p>` : ''}
-    ${S.fbDown ? `<p class="err">Connexion au service indisponible pour le moment (vérifiez internet). Vous pouvez continuer sans compte.</p>` : ''}
+    <p class="sep">Gmail, Hotmail, Outlook, Yahoo… toutes les adresses fonctionnent.</p>
+    ${S.fbDown ? `<p class="err">Connexion au service indisponible pour le moment (vérifiez internet).</p>
+      <button class="btn" data-a="reload">Réessayer</button>` : ''}
     ${installButton()}
     ${shareButton()}
   </div>${modalView()}`;
@@ -100,9 +100,9 @@ function mailForm() {
   return `<form class="card" data-form="mail" style="margin-top:10px">
     <label for="m-email">Adresse mail</label>
     <input id="m-email" type="email" autocomplete="email" inputmode="email" required value="${esc(S.mailEmail)}" placeholder="prenom@exemple.fr">
+    <p class="hint">🔑 <b>La première fois</b>, vous créez ici un mot de passe. Ce même mot de passe sera utilisé à chaque connexion, sur tous vos appareils. Ce n'est pas celui de votre messagerie.</p>
     <label for="m-pw">Mot de passe</label>
     <input id="m-pw" type="password" autocomplete="current-password" minlength="6" required placeholder="6 caractères minimum" value="${esc(S.mailPw || '')}">
-    <p class="hint">Ce n'est <b>pas</b> le mot de passe de votre messagerie : c'est un mot de passe propre à cette application, que vous choisissez ici.</p>
     ${S.needConfirm ? `<label for="m-pw2">Confirmez le mot de passe</label>
       <input id="m-pw2" type="password" autocomplete="new-password" minlength="6" required>
       <p class="hint">Première connexion avec cette adresse : choisissez un mot de passe et confirmez-le, l'accès sera créé automatiquement. Si vous avez déjà utilisé cette adresse, vérifiez le mot de passe.</p>` : ''}
@@ -158,7 +158,7 @@ function shellView() {
     head = `<h1>Ma classe</h1><p class="sub">${esc(c.prenom)} · ${esc(c.niveau)}</p>`;
     body = classeView(c);
   } else {
-    head = `<h1>Profil</h1><p class="sub">${esc(S.user.email || 'Sans compte · cet appareil')}</p>`;
+    head = `<h1>Profil</h1><p class="sub">${esc(S.user.email || 'Mode test')}</p>`;
     body = profilView();
   }
   const chips = S.children.length > 1 || S.tab !== 'profil'
@@ -203,11 +203,6 @@ function devoirsView() {
 function groupLabel(g) { return `${g.niveau} · ${g.enseignant}${g.ecole ? ' · ' + g.ecole : ''}`; }
 
 function classeView(c) {
-  if (noAccount()) {
-    return `<div class="card empty"><div class="big">👥</div><h3>Groupe de classe</h3>
-      <p class="muted">Les groupes de classe ont besoin d'une connexion (Google ou adresse mail) pour partager les contenus entre parents.</p>
-      <button class="btn" data-a="logout">Se connecter</button></div>`;
-  }
   if (c.classe) {
     const n = S.members[c.classe.groupId];
     if (n === undefined) loadMembers(c.classe.groupId);
@@ -251,11 +246,8 @@ function profilView() {
     <div class="section-title">Application</div>
     ${installButton()}${shareButton()}
     <div class="section-title">Compte</div>
-    <div class="card">${noAccount()
-      ? `<p class="muted"><b>Utilisation sans compte.</b> Les enfants et l'historique restent sur cet appareil. Pour les retrouver sur d'autres appareils et utiliser les groupes de classe, connectez-vous avec Google ou une adresse mail.</p>
-         <button class="btn" data-a="logout">Me connecter</button>`
-      : `<p class="muted">Connecté avec <b>${esc(S.user.email || 'mode test')}</b>${B.mode === 'local' ? ' (mode test sur cet appareil)' : ''}.<br>Plusieurs enfants peuvent partager la même adresse, chacun garde son historique.</p>
-         <button class="btn ghost" data-a="logout">Se déconnecter</button>`}</div>
+    <div class="card"><p class="muted">Connecté avec <b>${esc(S.user.email || 'mode test')}</b>${B.mode === 'local' ? ' (mode test sur cet appareil)' : ''}.<br>Plusieurs enfants peuvent partager la même adresse, chacun garde son historique, et tout se retrouve sur vos autres appareils.</p>
+      <button class="btn ghost" data-a="logout">Se déconnecter</button></div>
     <p class="hint" style="text-align:center">Aide scolaire · École des Sablons · étape 1</p>`;
 }
 
