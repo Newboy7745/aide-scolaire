@@ -1,4 +1,6 @@
 import { CFG, configured, SHARE_URL, shareConfigured, TEACHER_DOMAIN, ADMIN_HASHES } from './firebase-config.js';
+import { makeSerie, checkAnswer, seriesPour } from './exercises.js';
+import { listDocs, putDoc, getDoc, delDoc, describeFile } from './docs.js';
 import { NIVEAUX, SUBJECTS, AVATARS, anneeScolaire, niveauSuivant, domainesPour } from './data.js';
 import { createBackend, kidKey } from './backend.js';
 
@@ -9,7 +11,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const S = {
   ready: false, user: null, profile: null, children: [], activeId: null,
   tab: 'home', subject: null, modal: null, error: '', errorFor: '', notice: '', busy: false,
-  join: null, teachers: null, testMode: false, isAdmin: false, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
+  join: null, teachers: null, docs: null, play: null, testMode: false, isAdmin: false, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
 };
 let B, FB, LB;
 let deferredPrompt = null;
@@ -142,6 +144,7 @@ function render() {
   if (!S.profile?.role) { $app.innerHTML = roleView(); return; }
   if (isStaff()) { $app.innerHTML = S.profile.role === 'enseignant' && !S.profile.teacher ? teacherSetupView() : staffShell(); return; }
   if (!S.children.length) { $app.innerHTML = welcomeView(); return; }
+  if (S.play) { $app.innerHTML = playView() + modalView(); document.getElementById('pa')?.focus(); return; }
   $app.innerHTML = shellView();
 }
 
@@ -393,10 +396,70 @@ function homeView(c) {
       <span class="em">${s.emoji}</span><b>${esc(s.nom)}</b><span>0 leçon</span></button>`).join('')}</div>`;
 }
 
+function progOf(c, id) { return (c.progress || {})[id] || null; }
+function exercisesBlock(c) {
+  return `<div class="section-title">Exercices</div>${seriesPour(c.niveau).map((x) => {
+    const p = progOf(c, x.id); const n = 10;
+    const state = p && !p.done && p.niveau === c.niveau && p.answers?.length ? `Reprendre ${p.answers.length + 1}/${n}` : 'Commencer';
+    const best = p?.best != null ? ` · meilleur score ${p.best}/${n}` : '';
+    return `<div class="card row"><div class="avatar">${x.ic}</div><div class="grow"><b>${esc(x.nom)}</b><p class="muted">10 questions${best}</p></div>
+      <button class="btn small" data-a="playStart" data-id="${x.id}">${state}</button></div>`;
+  }).join('')}`;
+}
+function docsBlock(c) {
+  if (S.docs === null) loadDocs();
+  const list = Array.isArray(S.docs) ? S.docs.filter((d) => d.niveau === c.niveau) : [];
+  return `<div class="section-title">Documents de ${esc(c.niveau)} (privés, sur cet appareil)</div>
+    ${list.map((d) => `<div class="card row"><div class="avatar">📄</div><div class="grow"><b>${esc(d.title)}</b>
+        <p class="muted">${Math.round(d.size / 1024)} Ko${d.done ? ' · ✅ fait' : ''}</p></div>
+      <div class="docbtns"><button class="btn small" data-a="docOpen" data-id="${esc(d.id)}">Ouvrir</button>
+      <button class="btn small ghost" data-a="docDone" data-id="${esc(d.id)}">${d.done ? 'À refaire' : 'Fait ✔'}</button>
+      <button class="btn small ghost" data-a="docDel" data-id="${esc(d.id)}" aria-label="Retirer de cet appareil">🗑</button></div></div>`).join('')}
+    ${Array.isArray(S.docs) && !list.length ? '<div class="card"><p class="muted">Aucun document pour le moment.</p></div>' : ''}
+    <label class="btn soft filebtn">📎 Ajouter des PDF<input id="docfile" type="file" accept="application/pdf,.pdf" multiple hidden></label>
+    <p class="hint">Vos PDF restent sur cet appareil : ils ne sont ni envoyés en ligne, ni montrés aux autres parents.</p>`;
+}
 function subjectView(sub, c) {
   const doms = domainesPour(sub, c.niveau);
-  return `<div class="card soft"><b>Leçons de ${esc(c.niveau)}</b><p class="muted">L'ajout de leçons (programme, photo ou PDF) et les exercices générés arrivent aux étapes 2 et 4. Les domaines ci-dessous sont déjà prêts.</p></div>
+  const ex = sub.id === 'maths' ? exercisesBlock(c) + docsBlock(c) : '';
+  return `${ex}<div class="section-title">Leçons de ${esc(c.niveau)}</div>
+    <div class="card soft"><p class="muted">L'ajout de leçons (programme, photo ou PDF) arrive à l'étape 2. Les domaines ci-dessous sont déjà prêts.</p></div>
     ${doms.map((d) => `<div class="card dom" style="--c:${sub.couleur}"><div class="dot"></div><div class="grow"><b>${esc(d.nom)}</b><p class="muted">Aucune leçon pour le moment</p></div><span class="badge">0</span></div>`).join('')}`;
+}
+
+async function loadDocs() {
+  if (S.docs === 'loading') return;
+  S.docs = 'loading';
+  try { S.docs = await listDocs(S.user.uid); } catch { S.docs = []; }
+  if (!S.play) render();
+}
+
+/* ---------- lecteur d'exercices : on peut quitter et reprendre plus tard ---------- */
+function playView() {
+  const P = S.play; const c = S.children.find((k) => k.id === P.childId); const it = P.items[P.i];
+  const total = P.items.length; const finished = P.i >= total;
+  const serie = seriesPour(c.niveau).find((x) => x.id === P.serie);
+  const head = `<header class="top"><button class="back" data-a="playQuit">← Quitter (je reprendrai plus tard)</button><h1>${serie.ic} ${esc(serie.nom)}</h1>
+    <p class="sub">${esc(c.prenom)} · ${finished ? 'Terminé' : `question ${P.i + 1} sur ${total}`}</p></header>`;
+  const bar = `<div class="bar"><i style="width:${Math.round((Math.min(P.i + (P.fb ? 1 : 0), total) / total) * 100)}%"></i></div>`;
+  if (finished) {
+    const ok = P.answers.filter((a) => a.ok).length;
+    return `${head}<main class="main">${bar}<div class="card empty"><div class="big">${ok >= 8 ? '🏆' : ok >= 5 ? '👏' : '💪'}</div><h3>${ok} / ${total}</h3>
+      <p class="muted">${ok === total ? 'Parfait !' : 'Bravo pour ton travail. On peut recommencer avec de nouvelles questions.'}</p>
+      <button class="btn" data-a="playAgain">Rejouer avec de nouvelles questions</button><button class="btn ghost" data-a="playQuit">Retour</button></div></main>`;
+  }
+  const fb = P.fb ? `<p class="fb ${P.fb.ok ? 'ok' : 'ko'}">${P.fb.ok ? '✅ Bravo !' : `❌ Pas tout à fait. La bonne réponse : <b>${esc(String(it.a))}</b>`}</p>
+    <button class="btn" data-a="playNext" autofocus>${P.i + 1 >= total ? 'Voir mon résultat' : 'Question suivante'}</button>` : '';
+  const input = P.fb ? '' : it.type === 'cmp'
+    ? `<div class="cmpbtns">${['<', '=', '>'].map((v) => `<button class="btn" data-a="playCmp" data-v="${v}">${v}</button>`).join('')}</div><p class="hint">Choisis : plus petit (<), égal (=) ou plus grand (>).</p>`
+    : `<form data-form="playAnswer"><input id="pa" inputmode="numeric" autocomplete="off" autofocus placeholder="Ta réponse"><button class="btn" type="submit">Valider</button></form>`;
+  return `${head}<main class="main">${bar}<div class="card qcard"><p class="q">${esc(it.q)}</p>${input}${fb}</div></main>`;
+}
+async function playSave(done) {
+  const P = S.play; const c = S.children.find((k) => k.id === P.childId); if (!c) return;
+  const ok = P.answers.filter((a) => a.ok).length; const prev = progOf(c, P.serie);
+  const entry = { niveau: c.niveau, seed: P.seed, answers: P.answers, done: !!done, best: done ? Math.max(prev?.best ?? 0, ok) : prev?.best ?? null, at: Date.now() };
+  try { await saveChild({ ...c, progress: { ...(c.progress || {}), [P.serie]: entry } }); } catch { toast('Avancée non enregistrée (hors connexion ?)'); }
 }
 
 function devoirsView() {
@@ -622,6 +685,13 @@ function askConfirm({ title, text, ok = 'Valider' }) {
   return new Promise((resolve) => { S.modal = { type: 'confirm', title, text, ok, resolve }; render(); });
 }
 
+async function playAnswer(raw) {
+  const P = S.play; if (!P || P.fb) return;
+  const it = P.items[P.i]; const ok = checkAnswer(it, raw);
+  P.answers.push({ v: String(raw).trim(), ok }); P.fb = { ok };
+  render(); await playSave(false);
+}
+
 /* ================================================================ actions */
 function setError(msg, f) { S.error = msg; S.errorFor = f || ''; }
 
@@ -673,6 +743,27 @@ const actions = {
   addChild() { setError(''); S.modal = { type: 'child' }; render(); },
   editChild(t) { setError(''); S.modal = { type: 'child', id: t.dataset.id }; render(); },
   editRole() { setError(''); S.modal = { type: 'role' }; render(); },
+  playStart(t) {
+    const c = active(); const id = t.dataset.id; const p = progOf(c, id);
+    if (p && !p.done && p.niveau === c.niveau && p.answers?.length) S.play = { childId: c.id, serie: id, seed: p.seed, items: makeSerie(id, c.niveau, p.seed), i: p.answers.length, answers: p.answers, fb: null };
+    else { const seed = (Date.now() % 1000000) + 1; S.play = { childId: c.id, serie: id, seed, items: makeSerie(id, c.niveau, seed), i: 0, answers: [], fb: null }; }
+    render(); window.scrollTo(0, 0);
+  },
+  playQuit() { S.play = null; render(); },
+  playAgain() { const c = active(); const id = S.play.serie; S.play = null; actions.playStart({ dataset: { id } }); },
+  async playNext() { S.play.i += 1; S.play.fb = null; const fin = S.play.i >= S.play.items.length; render(); if (fin) await playSave(true); },
+  async playCmp(t) { await playAnswer(t.dataset.v); },
+  async docOpen(t) {
+    const d = await getDoc(t.dataset.id); if (!d) return toast('Document introuvable sur cet appareil');
+    const url = URL.createObjectURL(d.blob); const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.download = d.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  },
+  async docDone(t) { const d = await getDoc(t.dataset.id); if (!d) return; d.done = !d.done; await putDoc(d); S.docs = null; render(); },
+  async docDel(t) {
+    const d = await getDoc(t.dataset.id); if (!d) return;
+    if (!(await askConfirm({ title: 'Retirer ce document ?', text: `« ${d.title} » sera supprimé de cet appareil. Vous pourrez le rajouter plus tard.`, ok: 'Valider' }))) return;
+    await delDoc(d.id); S.docs = null; render();
+  },
   testOn() { localStorage.setItem('mc_test', '1'); location.reload(); },
   testOff() { localStorage.removeItem('mc_test'); location.reload(); },
   async testReset() {
@@ -796,7 +887,23 @@ $app.addEventListener('click', async (e) => {
   try { await fn(t, e); } catch (err) { toast(frError(err)); }
 });
 
+async function importFiles(files) {
+  const c = active(); const pdfs = files.filter((f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name));
+  if (!pdfs.length) return toast('Choisissez des fichiers PDF.');
+  const ok = await askConfirm({ title: `Enregistrer ${pdfs.length} fichier${pdfs.length > 1 ? 's' : ''} ?`,
+    text: `Pour ${c.prenom} (${c.niveau}, mathématiques). Les fichiers restent privés, sur cet appareil : ils ne sont ni envoyés en ligne, ni partagés avec les autres parents.`, ok: 'Valider' });
+  if (!ok) return;
+  let n = 0;
+  for (const f of pdfs) {
+    const info = describeFile(f.name);
+    await putDoc({ id: `${S.user.uid}:${c.niveau}:${info.title}`, owner: S.user.uid, niveau: c.niveau, matiere: 'maths', name: f.name, title: info.title, order: info.order, size: f.size, blob: f, done: false, addedAt: Date.now() });
+    n += 1;
+  }
+  S.docs = null; toast(`${n} document${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}`); render();
+}
+
 $app.addEventListener('change', (e) => {
+  if (e.target.id === 'docfile') { importFiles([...e.target.files]); e.target.value = ''; return; }
   if (e.target.id === 'acct' && S.testMode) { LB.switchAcct(e.target.value); localStorage.removeItem('mc_active'); location.reload(); return; }
   if (e.target.id === 'g-ens') { const n = document.getElementById('g-new'); if (n) n.hidden = e.target.value !== '__new'; }
 });
@@ -857,6 +964,9 @@ $app.addEventListener('submit', async (e) => {
         toast(`Bienvenue ${prenom} !`);
       }
       S.modal = null; setError(''); render();
+    } else if (kind === 'playAnswer') {
+      const v = f.querySelector('#pa').value; if (!v.trim()) return;
+      await playAnswer(v);
     } else if (kind === 'createClass') {
       const c = active();
       const fail = (m) => { const e = f.querySelector('#g-err'); e.textContent = m; e.hidden = false; };

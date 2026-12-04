@@ -189,3 +189,14 @@ input:focus, select:focus { outline: none; border-color: var(--navy2); }
 .notif.new { box-shadow: inset 4px 0 0 var(--gold); }
 .notif .ni { font-size: 20px; }
 .notif .muted { display: block; font-size: 12px; margin-top: 2px; }
+
+/* exercices et documents */
+.bar { height: 10px; border-radius: 6px; background: #E3EAF4; overflow: hidden; margin-bottom: 14px; }
+.bar i { display: block; height: 100%; background: var(--gold); transition: width .25s; }
+.qcard .q { font-size: 24px; font-weight: 800; line-height: 1.35; margin-bottom: 16px; color: var(--navy); }
+.qcard input { font-size: 26px; text-align: center; }
+.cmpbtns { display: flex; gap: 10px; } .cmpbtns .btn { font-size: 30px; flex: 1; }
+.fb { margin: 14px 0 10px; font-size: 18px; } .fb.ok { color: #1E8A4C; } .fb.ko { color: #C0392B; }
+.docbtns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.filebtn { display: block; text-align: center; cursor: pointer; }
+.top .back { margin-bottom: 8px; }

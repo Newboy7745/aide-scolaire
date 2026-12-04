@@ -1,0 +1,69 @@
+// Exercices de calcul générés (originaux) : mêmes questions à chaque reprise grâce à une "graine" enregistrée
+export function rng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+}
+const ri = (r, a, b) => a + Math.floor(r() * (b - a + 1));
+const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
+
+const MAXI = { CP: 20, CE1: 100, CE2: 1000, CM1: 10000, CM2: 100000 };
+const fmtN = (n) => n.toLocaleString('fr-FR');
+
+export const SERIES = [
+  { id: 'calc', nom: 'Additions et soustractions', ic: '➕', niveaux: ['CP', 'CE1', 'CE2', 'CM1', 'CM2'] },
+  { id: 'trous', nom: 'Calculs à trous', ic: '🕳️', niveaux: ['CP', 'CE1', 'CE2', 'CM1', 'CM2'] },
+  { id: 'decomp', nom: 'Les maisons des nombres (décompositions)', ic: '🏠', niveaux: ['CP', 'CE1'] },
+  { id: 'compare', nom: 'Comparer des nombres', ic: '⚖️', niveaux: ['CP', 'CE1', 'CE2', 'CM1', 'CM2'] },
+  { id: 'tables', nom: 'Tables de multiplication', ic: '✖️', niveaux: ['CE1', 'CE2', 'CM1', 'CM2'] },
+  { id: 'probleme', nom: 'Petits problèmes', ic: '🧩', niveaux: ['CP', 'CE1', 'CE2', 'CM1', 'CM2'] },
+];
+export const seriesPour = (niveau) => SERIES.filter((s) => s.niveaux.includes(niveau));
+
+const THEMES = [['livres', 'sur l\'étagère'], ['crayons', 'dans la trousse'], ['autocollants', 'dans l\'album'], ['petites voitures', 'dans la boîte'], ['billes', 'dans le sac'], ['cartes', 'dans la pochette']];
+
+function one(id, niveau, r) {
+  const M = MAXI[niveau] || 20;
+  if (id === 'calc') {
+    const add = r() < 0.5;
+    if (add) { const a = ri(r, 1, M - 1), b = ri(r, 1, M - a); return { q: `${fmtN(a)} + ${fmtN(b)} = ?`, a: a + b, type: 'num' }; }
+    const a = ri(r, 2, M), b = ri(r, 1, a); return { q: `${fmtN(a)} − ${fmtN(b)} = ?`, a: a - b, type: 'num' };
+  }
+  if (id === 'trous') {
+    const t = ri(r, 3, M), a = ri(r, 1, t - 1), form = ri(r, 0, 3);
+    if (form === 0) return { q: `${fmtN(a)} + ? = ${fmtN(t)}`, a: t - a, type: 'num' };
+    if (form === 1) return { q: `? + ${fmtN(a)} = ${fmtN(t)}`, a: t - a, type: 'num' };
+    if (form === 2) return { q: `${fmtN(t)} − ? = ${fmtN(a)}`, a: t - a, type: 'num' };
+    return { q: `? − ${fmtN(a)} = ${fmtN(t - a)}`, a: t, type: 'num' };
+  }
+  if (id === 'decomp') {
+    const n = niveau === 'CP' ? pick(r, [4, 5, 6, 7, 8, 9, 10]) : pick(r, [10, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+    const a = ri(r, 0, n);
+    return r() < 0.5 ? { q: `${n} = ${a} + ?`, a: n - a, type: 'num' } : { q: `${n} − ${a} = ?`, a: n - a, type: 'num' };
+  }
+  if (id === 'compare') {
+    const a = ri(r, 0, M), b = r() < 0.2 ? a : Math.max(0, a + ri(r, -Math.max(3, M / 10 | 0), Math.max(3, M / 10 | 0)));
+    return { q: `${fmtN(a)}  ?  ${fmtN(b)}`, a: a < b ? '<' : a > b ? '>' : '=', type: 'cmp' };
+  }
+  if (id === 'tables') {
+    const tb = niveau === 'CE1' ? pick(r, [2, 5, 10]) : pick(r, niveau === 'CE2' ? [2, 3, 4, 5, 6, 7, 8, 9, 10] : [3, 4, 6, 7, 8, 9, 11, 12]);
+    const k = ri(r, 1, 10); return { q: `${k} × ${tb} = ?`, a: k * tb, type: 'num' };
+  }
+  // problème
+  const [obj, lieu] = pick(r, THEMES); const kind = ri(r, 0, 3);
+  const lim = Math.min(M, 99);
+  if (kind === 0) { const a = ri(r, 3, lim), b = ri(r, 1, a - 1); return { q: `Il y a ${a} ${obj} ${lieu}. On en retire ${b}. Combien en reste-t-il ?`, a: a - b, type: 'num' }; }
+  if (kind === 1) { const a = ri(r, 1, lim - 1), b = ri(r, 1, lim - a); return { q: `Il y a ${a} ${obj} ${lieu}, puis on en ajoute ${b}. Combien y en a-t-il maintenant ?`, a: a + b, type: 'num' }; }
+  if (kind === 2) { const t = ri(r, 4, lim), a = ri(r, 1, t - 1); return { q: `Il y a ${t} ${obj} en tout. ${a} sont ${lieu}, les autres sont ailleurs. Combien sont ailleurs ?`, a: t - a, type: 'num' }; }
+  const tb = niveau === 'CP' ? 2 : niveau === 'CE1' ? pick(r, [2, 5, 10]) : ri(r, 2, 9), k = ri(r, 2, niveau === 'CP' ? 5 : 9);
+  return { q: `Dans chaque boîte, il y a ${tb} ${obj}. Combien y en a-t-il dans ${k} boîtes ?`, a: k * tb, type: 'num' };
+}
+
+export function makeSerie(id, niveau, seed, n = 10) {
+  const r = rng(seed);
+  return Array.from({ length: n }, () => one(id, niveau, r));
+}
+export function checkAnswer(item, raw) {
+  const v = String(raw ?? '').trim().replace(/\s| | /g, '');
+  if (item.type === 'cmp') return v === item.a;
+  return v !== '' && Number(v.replace(',', '.')) === item.a;
+}
