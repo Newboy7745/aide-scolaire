@@ -13,6 +13,18 @@ service cloud.firestore {
       return isTeacherMail()
         && request.auth.token.email.lower() in get(/databases/$(database)/documents/config/roles).data.direction.split(',');
     }
+    // Administrateur : adresse(s) listée(s) dans config/roles, champ admin (séparées par des virgules, en minuscules)
+    function isAdminMail() {
+      return verified()
+        && request.auth.token.email.lower() in get(/databases/$(database)/documents/config/roles).data.get('admin', '').split(',');
+    }
+    // Enseignant(e) concerné(e) par ce groupe : le compte lié à la fiche enseignant du groupe
+    function isGroupTeacher(gid) {
+      return signedIn() && get(/databases/$(database)/documents/teachers/$(get(grp(gid)).data.teacherId)).data.get('teacherUid', '') == request.auth.uid;
+    }
+    function myKey(gid) {
+      return get(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid)).data.get('childKey', '');
+    }
     function isMember(gid) {
       return signedIn() && exists(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid));
     }
@@ -123,7 +135,8 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // Contenus partagés de la classe : lisibles par les membres, ajoutés par n'importe quel membre (parent ou enseignant)
+      // Contenus partagés avec toute la classe : lisibles par les membres, ajoutés par n'importe quel membre (parent ou enseignant).
+      // Supprimables par leur auteur, par l'enseignant(e) du groupe et par l'administrateur.
       match /contents/{cid} {
         allow read: if isMember(gid);
         allow create: if verified() && isMember(gid)
@@ -131,16 +144,31 @@ service cloud.firestore {
           && request.resource.data.title is string && request.resource.data.title.size() <= 120
           && request.resource.data.text is string && request.resource.data.text.size() <= 60000
           && request.resource.data.niveaux is list && request.resource.data.niveaux.size() <= 5;
-        allow delete: if signedIn() && isMember(gid) && resource.data.authorUid == request.auth.uid;
+        allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid || isGroupTeacher(gid) || isAdminMail());
         allow update: if false;
+      }
 
-        match /pages/{n} {
-          allow read: if isMember(gid);
-          allow create: if verified() && isMember(gid) && request.resource.data.authorUid == request.auth.uid
-            && request.resource.data.img is string && request.resource.data.img.size() < 900000;
-          allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
-          allow update: if false;
-        }
+      // Contenus réservés à des familles précises : une copie par enfant (clé = prénom-lettres), lisible par les parents inscrits pour cet enfant ;
+      // les copies de l'auteur et de l'enseignant(e) du groupe sont rangées sous u-<identifiant> (ils voient ainsi ce qu'ils peuvent supprimer)
+      match /targeted/{key}/items/{cid} {
+        allow read: if isMember(gid) && (myKey(gid) == key || key == ('u-' + request.auth.uid));
+        allow create: if verified() && isMember(gid) && request.resource.data.authorUid == request.auth.uid
+          && (key.matches('^[a-z0-9]+-[a-z0-9]*$') || key.matches('^u-[A-Za-z0-9]+$'))
+          && request.resource.data.title is string && request.resource.data.title.size() <= 120
+          && request.resource.data.text is string && request.resource.data.text.size() <= 60000
+          && request.resource.data.niveaux is list && request.resource.data.niveaux.size() <= 5;
+        allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid || isGroupTeacher(gid) || isAdminMail());
+        allow update: if false;
+      }
+
+      // Aperçus des pages : on les lit un par un (identifiant connu seulement de ceux qui voient le contenu), jamais en liste
+      match /pages/{pid} {
+        allow get: if isMember(gid);
+        allow list: if false;
+        allow create: if verified() && isMember(gid) && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.img is string && request.resource.data.img.size() < 900000;
+        allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid || isGroupTeacher(gid) || isAdminMail());
+        allow update: if false;
       }
 
       // Référent d'un enfant dans le groupe : le premier parent inscrit pour ce prénom + initiale

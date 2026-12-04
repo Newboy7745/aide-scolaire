@@ -189,24 +189,50 @@ async function firebaseBackend(cfg) {
     async postFeed(gid, { title, label }) {
       await fs.addDoc(fs.collection(db, 'classGroups', gid, 'feed'), { type: 'doc', title, label, authorUid: uid(), createdAt: Date.now() });
     },
-    // Contenus partagés de la classe (texte mis en forme + aperçus facultatifs des pages)
-    async listContents(gid) {
-      const q = fs.query(fs.collection(db, 'classGroups', gid, 'contents'), fs.orderBy('createdAt', 'desc'), fs.limit(100));
-      return (await fs.getDocs(q)).docs.map((d) => ({ id: d.id, gid, ...d.data(), mine: d.data().authorUid === uid() }));
+    // Contenus de la classe : pour toute la classe, ou pour des familles précises (une copie par enfant)
+    async listContents(gid, myKey) {
+      const me = uid(); const out = new Map();
+      const add = (d) => { if (!out.has(d.id)) out.set(d.id, { id: d.id, gid, ...d.data(), mine: d.data().authorUid === me, _key: d.ref.parent.parent.id }); };
+      const lim = fs.limit(100);
+      const jobs = [fs.getDocs(fs.query(fs.collection(db, 'classGroups', gid, 'contents'), fs.orderBy('createdAt', 'desc'), lim)),
+        fs.getDocs(fs.query(fs.collection(db, 'classGroups', gid, 'targeted', 'u-' + me, 'items'), fs.orderBy('createdAt', 'desc'), lim))];
+      if (myKey) jobs.push(fs.getDocs(fs.query(fs.collection(db, 'classGroups', gid, 'targeted', myKey, 'items'), fs.orderBy('createdAt', 'desc'), lim)));
+      const res = await Promise.allSettled(jobs);
+      res.forEach((r) => { if (r.status === 'fulfilled') r.value.docs.forEach(add); });
+      if (res.every((r) => r.status === 'rejected')) throw res[0].reason;
+      return [...out.values()].sort((a, b) => b.createdAt - a.createdAt);
     },
-    async addContent(gid, item, pages) {
-      const ref = fs.doc(fs.collection(db, 'classGroups', gid, 'contents')); const b = fs.writeBatch(db);
-      b.set(ref, { ...item, authorUid: uid(), nPages: pages.length, createdAt: Date.now() });
-      pages.forEach((img, i) => b.set(fs.doc(db, 'classGroups', gid, 'contents', ref.id, 'pages', String(i)), { img, authorUid: uid() }));
-      await b.commit(); return ref.id;
+    async addContent(gid, item, pages, aud) {
+      const me = uid(); const b = fs.writeBatch(db); const now = Date.now();
+      const cref = aud.type === 'classe' ? fs.doc(fs.collection(db, 'classGroups', gid, 'contents')) : fs.doc(fs.collection(db, 'classGroups', gid, 'targeted', 'u-' + me, 'items'));
+      const cid = cref.id; const base = { ...item, authorUid: me, nPages: pages.length, createdAt: now };
+      if (aud.type === 'classe') b.set(cref, { ...base, aud: 'classe' });
+      else {
+        const keys = [...new Set(aud.keys)].slice(0, 12);
+        // L'enseignant(e) du groupe reçoit une copie de suivi : elle peut ainsi tout voir et supprimer dans sa classe
+        let tuid = ''; try { const g = await fs.getDoc(fs.doc(db, 'classGroups', gid)); const t = await fs.getDoc(fs.doc(db, 'teachers', g.data().teacherId)); tuid = t.data()?.teacherUid || ''; } catch { /* sans gravité */ }
+        const mods = [...new Set(['u-' + me, ...(tuid ? ['u-' + tuid] : [])])];
+        const copies = [...keys, ...mods]; const labels = aud.labels || [];
+        b.set(cref, { ...base, aud: 'kids', copies, kidLabels: labels });
+        mods.filter((m) => m !== 'u-' + me).forEach((m) => b.set(fs.doc(db, 'classGroups', gid, 'targeted', m, 'items', cid), { ...base, aud: 'kids', copies, kidLabels: labels }));
+        keys.forEach((k) => b.set(fs.doc(db, 'classGroups', gid, 'targeted', k, 'items', cid), { ...base, aud: 'kids' }));
+      }
+      pages.forEach((img, i) => b.set(fs.doc(db, 'classGroups', gid, 'pages', `${cid}_${i}`), { img, authorUid: me }));
+      await b.commit(); return cid;
     },
-    async getPages(gid, cid) {
-      const s = await fs.getDocs(fs.collection(db, 'classGroups', gid, 'contents', cid, 'pages'));
-      return s.docs.map((d) => ({ i: Number(d.id), img: d.data().img })).sort((a, b) => a.i - b.i).map((p) => p.img);
+    async getPages(gid, cid, n) {
+      const out = [];
+      for (let i = 0; i < n; i++) { const d = await fs.getDoc(fs.doc(db, 'classGroups', gid, 'pages', `${cid}_${i}`)); if (d.exists()) out.push(d.data().img); }
+      return out;
     },
-    async deleteContent(gid, cid) {
-      const b = fs.writeBatch(db); const s = await fs.getDocs(fs.collection(db, 'classGroups', gid, 'contents', cid, 'pages'));
-      s.docs.forEach((d) => b.delete(d.ref)); b.delete(fs.doc(db, 'classGroups', gid, 'contents', cid)); await b.commit();
+    async deleteContent(gid, x) {
+      const b = fs.writeBatch(db);
+      if (x.aud === 'kids') {
+        const keys = x.copies && x.copies.length ? x.copies : [x._key].filter(Boolean);
+        keys.forEach((k) => b.delete(fs.doc(db, 'classGroups', gid, 'targeted', k, 'items', x.id)));
+      } else b.delete(fs.doc(db, 'classGroups', gid, 'contents', x.id));
+      for (let i = 0; i < (x.nPages || 0); i++) b.delete(fs.doc(db, 'classGroups', gid, 'pages', `${x.id}_${i}`));
+      await b.commit();
     },
     // Notifications personnelles (privées)
     async listNotifs() {
@@ -363,13 +389,19 @@ function localBackend() {
       if (!g.members.some((m) => m.uid === acctId(d))) { g.members.push({ uid: acctId(d), label, childKey: '', joinedAt: Date.now(), role: 'teacher' }); save(d); }
       return pub(g);
     },
-    async listContents(gid) { const g = findG(load(), gid); return ((g && g.contents) || []).map((x) => ({ ...x, gid, mine: x.authorUid === acctId(load()) })).sort((a, b) => b.createdAt - a.createdAt); },
-    async addContent(gid, item, pages) {
+    async listContents(gid, myKey) {
+      const d = load(); const g = findG(d, gid); const me = acctId(d);
+      const tch = !!g && (d.teachers || []).some((t) => t.id === g.teacherId && t.teacherUid === me);
+      return ((g && g.contents) || []).filter((x) => x.aud !== 'kids' || tch || x.authorUid === me || (myKey && (x.copies || []).includes(myKey)))
+        .map((x) => ({ ...x, gid, mine: x.authorUid === me, kidLabels: x.authorUid === me || tch ? x.kidLabels : undefined, pages: undefined })).sort((a, b) => b.createdAt - a.createdAt);
+    },
+    async addContent(gid, item, pages, aud) {
       const d = load(); const g = findG(d, gid); g.contents = g.contents || []; const id = rid();
-      g.contents.push({ id, ...item, authorUid: acctId(d), nPages: pages.length, pages, createdAt: Date.now() }); save(d); return id;
+      g.contents.push({ id, ...item, authorUid: acctId(d), nPages: pages.length, pages, createdAt: Date.now(), aud: aud.type, ...(aud.type === 'kids' ? { copies: aud.keys, kidLabels: aud.labels || [] } : {}) });
+      save(d); return id;
     },
     async getPages(gid, cid) { const g = findG(load(), gid); return ((g?.contents || []).find((x) => x.id === cid) || {}).pages || []; },
-    async deleteContent(gid, cid) { const d = load(); const g = findG(d, gid); g.contents = (g.contents || []).filter((x) => x.id !== cid); save(d); },
+    async deleteContent(gid, x) { const d = load(); const g = findG(d, gid); g.contents = (g.contents || []).filter((k) => k.id !== x.id); save(d); },
     async listFeed() { return []; },
     async postFeed() {},
     async listNotifs() { return (A(load()).notifs || []).sort((a, b) => b.createdAt - a.createdAt); },
