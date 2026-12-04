@@ -141,3 +141,5 @@ input:focus, select:focus { outline: none; border-color: var(--navy2); }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .hidden { display: none !important; }
+
+.devices { display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; }

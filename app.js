@@ -11,7 +11,7 @@ const S = {
   tab: 'home', subject: null, modal: null, error: '', busy: false,
   mailOpen: false, needConfirm: false, mailEmail: '', members: {}, fatal: '',
 };
-let B;
+let B, FB, LB;
 let deferredPrompt = null;
 
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -25,19 +25,20 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => $toast.classList.remove('show'), 3200);
 }
 
+const noAccount = () => configured && B === LB;
 const active = () => S.children.find((c) => c.id === S.activeId) || S.children[0] || null;
 const curYear = anneeScolaire();
 
 /* ================================================================ démarrage */
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  try {
-    B = await createBackend(CFG, configured);
-  } catch (e) {
-    S.fatal = 'Impossible de charger Firebase (connexion ?). ' + (e.message || '');
-    S.ready = true; render(); return;
+  LB = await createBackend(CFG, false);
+  if (configured) {
+    try { FB = await createBackend(CFG, true); } catch { FB = null; S.fbDown = true; }
   }
-  B.onAuth(async (user) => {
+  B = (!FB || localStorage.getItem('mc_mode') === 'local') ? LB : FB;
+  const handler = (which) => async (user) => {
+    if (B !== which) return;
     S.user = user;
     if (user) {
       try { S.children = await B.listChildren(); } catch (e) { toast('Lecture impossible : ' + (e.message || e)); S.children = []; }
@@ -45,7 +46,9 @@ async function boot() {
       S.activeId = S.children.find((c) => c.id === saved)?.id || S.children[0]?.id || null;
     } else { S.children = []; S.activeId = null; }
     S.ready = true; S.tab = 'home'; S.subject = null; S.modal = null; render();
-  });
+  };
+  LB.onAuth(handler(LB));
+  if (FB) FB.onAuth(handler(FB));
 }
 
 /* ================================================================== rendu */
@@ -57,9 +60,14 @@ function render() {
   $app.innerHTML = shellView();
 }
 
+const DEVICES = `<span class="devices" aria-hidden="true">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>
+  <svg viewBox="0 0 28 24" width="28" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="20" height="13" rx="1.8"/><path d="M1.5 20.5h25"/></svg></span>`;
 function installButton() {
   if (isStandalone()) return '';
-  return `<button class="btn soft" data-a="install">📲 Installer l'application</button>`;
+  return `<button class="btn soft" data-a="install">${DEVICES} Installer l'application</button>
+    <p class="hint" style="text-align:center;margin-top:6px">Téléphone, tablette ou ordinateur : fonctionne sur tous les appareils.</p>`;
 }
 function shareButton() {
   return `<button class="btn soft" data-a="share">🔗 Partager l'application</button>`;
@@ -67,19 +75,22 @@ function shareButton() {
 
 /* ---------- connexion ---------- */
 function loginView() {
-  const local = B.mode === 'local';
+  const local = !configured;
   return `<div class="login">
     <img class="brand-logo" src="icon-192.png" alt="" width="132" height="132">
     <img class="wordmark" src="logo-texte.png" alt="Aide scolaire - École des Sablons">
     <p class="tag">Leçons, devoirs et exercices du CP au CM2,<br>avec un suivi pour chaque enfant.</p>
     ${local ? `<div class="card soft"><b>Mode test</b><p class="muted">Firebase n'est pas encore configuré : tout est gardé sur cet appareil. Les connexions Google et mail s'activeront après la configuration (voir MODE_EMPLOI).</p></div>
       <button class="btn" data-a="local">Essayer l'application</button>` : ''}
-    <button class="btn google" data-a="google">
+    ${S.fbDown ? '' : `<button class="btn google" data-a="google">
       <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 12-2.1 16-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
       Continuer avec Google</button>
-    ${S.mailOpen ? mailForm() : `<button class="btn ghost" data-a="showmail">✉️ Continuer avec une autre adresse mail</button>`}
+    ${S.mailOpen ? mailForm() : `<button class="btn ghost" data-a="showmail">✉️ Continuer avec une autre adresse mail</button>`}`}
     ${S.error && !S.mailOpen ? `<p class="err">${esc(S.error)}</p>` : ''}
-    <p class="sep">Gmail, Hotmail, Outlook, Yahoo… toutes les adresses fonctionnent.</p>
+    <p class="sep">Gmail, Hotmail, Outlook, Yahoo… toutes les adresses fonctionnent.<br>Avec Google : un seul clic, rien à créer.</p>
+    ${!local ? `<button class="btn ghost" data-a="local" style="margin-top:14px">👤 Continuer sans compte</button>
+      <p class="hint" style="text-align:center">Sans compte, les enfants et l'historique restent sur cet appareil uniquement, et les groupes de classe ne sont pas disponibles.</p>` : ''}
+    ${S.fbDown ? `<p class="err">Connexion au service indisponible pour le moment (vérifiez internet). Vous pouvez continuer sans compte.</p>` : ''}
     ${installButton()}
     ${shareButton()}
   </div>${modalView()}`;
@@ -91,9 +102,10 @@ function mailForm() {
     <input id="m-email" type="email" autocomplete="email" inputmode="email" required value="${esc(S.mailEmail)}" placeholder="prenom@exemple.fr">
     <label for="m-pw">Mot de passe</label>
     <input id="m-pw" type="password" autocomplete="current-password" minlength="6" required placeholder="6 caractères minimum" value="${esc(S.mailPw || '')}">
+    <p class="hint">Ce n'est <b>pas</b> le mot de passe de votre messagerie : c'est un mot de passe propre à cette application, que vous choisissez ici.</p>
     ${S.needConfirm ? `<label for="m-pw2">Confirmez le mot de passe</label>
       <input id="m-pw2" type="password" autocomplete="new-password" minlength="6" required>
-      <p class="hint">Cette adresse n'a pas encore de compte : il sera créé automatiquement. Si vous avez déjà un compte, vérifiez le mot de passe.</p>` : ''}
+      <p class="hint">Première connexion avec cette adresse : choisissez un mot de passe et confirmez-le, l'accès sera créé automatiquement. Si vous avez déjà utilisé cette adresse, vérifiez le mot de passe.</p>` : ''}
     ${S.error ? `<p class="err">${esc(S.error)}</p>` : ''}
     <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Connexion…' : 'Continuer'}</button>
     <button class="link" type="button" data-a="forgot">Mot de passe oublié ?</button>
@@ -146,7 +158,7 @@ function shellView() {
     head = `<h1>Ma classe</h1><p class="sub">${esc(c.prenom)} · ${esc(c.niveau)}</p>`;
     body = classeView(c);
   } else {
-    head = `<h1>Profil</h1><p class="sub">${esc(S.user.email || '')}</p>`;
+    head = `<h1>Profil</h1><p class="sub">${esc(S.user.email || 'Sans compte · cet appareil')}</p>`;
     body = profilView();
   }
   const chips = S.children.length > 1 || S.tab !== 'profil'
@@ -191,6 +203,11 @@ function devoirsView() {
 function groupLabel(g) { return `${g.niveau} · ${g.enseignant}${g.ecole ? ' · ' + g.ecole : ''}`; }
 
 function classeView(c) {
+  if (noAccount()) {
+    return `<div class="card empty"><div class="big">👥</div><h3>Groupe de classe</h3>
+      <p class="muted">Les groupes de classe ont besoin d'une connexion (Google ou adresse mail) pour partager les contenus entre parents.</p>
+      <button class="btn" data-a="logout">Se connecter</button></div>`;
+  }
   if (c.classe) {
     const n = S.members[c.classe.groupId];
     if (n === undefined) loadMembers(c.classe.groupId);
@@ -234,8 +251,11 @@ function profilView() {
     <div class="section-title">Application</div>
     ${installButton()}${shareButton()}
     <div class="section-title">Compte</div>
-    <div class="card"><p class="muted">Connecté avec <b>${esc(S.user.email || 'mode test')}</b>${B.mode === 'local' ? ' (mode test sur cet appareil)' : ''}.<br>Plusieurs enfants peuvent partager la même adresse, chacun garde son historique.</p>
-      <button class="btn ghost" data-a="logout">Se déconnecter</button></div>
+    <div class="card">${noAccount()
+      ? `<p class="muted"><b>Utilisation sans compte.</b> Les enfants et l'historique restent sur cet appareil. Pour les retrouver sur d'autres appareils et utiliser les groupes de classe, connectez-vous avec Google ou une adresse mail.</p>
+         <button class="btn" data-a="logout">Me connecter</button>`
+      : `<p class="muted">Connecté avec <b>${esc(S.user.email || 'mode test')}</b>${B.mode === 'local' ? ' (mode test sur cet appareil)' : ''}.<br>Plusieurs enfants peuvent partager la même adresse, chacun garde son historique.</p>
+         <button class="btn ghost" data-a="logout">Se déconnecter</button>`}</div>
     <p class="hint" style="text-align:center">Aide scolaire · École des Sablons · étape 1</p>`;
 }
 
@@ -281,7 +301,7 @@ const actions = {
   async google() {
     setError(''); try { await B.loginGoogle(); } catch (e) { setError(e.message); render(); }
   },
-  local: () => B.loginLocal(),
+  async local() { localStorage.setItem('mc_mode', 'local'); B = LB; await LB.loginLocal(); },
   showmail() { S.mailOpen = true; setError(''); render(); },
   async forgot() {
     const email = document.getElementById('m-email')?.value.trim();
@@ -290,7 +310,14 @@ const actions = {
     try { await B.resetPassword(email); setError(''); toast('Si ce compte existe, un mail de réinitialisation a été envoyé.'); } catch (e) { setError(frError(e)); }
     render();
   },
-  async logout() { await B.logout(); },
+  async logout() {
+    const wasLocal = B === LB;
+    await B.logout();
+    if (wasLocal && FB) {
+      localStorage.removeItem('mc_mode'); B = FB;
+      S.user = null; S.children = []; S.activeId = null; S.tab = 'home'; render();
+    }
+  },
   switch(t) { S.activeId = t.dataset.id; localStorage.setItem('mc_active', S.activeId); S.subject = null; render(); },
   tab(t) { S.tab = t.dataset.id; S.subject = null; setError(''); render(); window.scrollTo(0, 0); },
   openSubject(t) { S.subject = t.dataset.id; render(); window.scrollTo(0, 0); },

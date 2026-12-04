@@ -129,11 +129,11 @@ function localBackend() {
 
   return {
     mode: 'local',
-    onAuth(f) { cb = f; f(load().on ? { uid: 'local', email: 'mode-test@local', name: 'Mode test' } : null); },
+    onAuth(f) { cb = f; f(load().on ? { uid: 'local', email: '', name: 'Sans compte' } : null); },
     async loginGoogle() { throw new Error('Connexion Google disponible après configuration de Firebase.'); },
     async loginEmail() { throw new Error('Connexion par adresse mail disponible après configuration de Firebase.'); },
     async resetPassword() {},
-    async loginLocal() { const d = load(); d.on = true; save(d); cb({ uid: 'local', email: 'mode-test@local', name: 'Mode test' }); },
+    async loginLocal() { const d = load(); d.on = true; save(d); cb({ uid: 'local', email: '', name: 'Sans compte' }); },
     async logout() { const d = load(); d.on = false; save(d); cb(null); },
 
     async listChildren() { return (load().children || []).sort((a, b) => a.createdAt - b.createdAt); },
