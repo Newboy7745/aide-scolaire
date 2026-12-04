@@ -91,8 +91,8 @@ service cloud.firestore {
       allow update, delete: if false;
 
       match /members/{uid} {
-        // Chacun ne lit que sa propre fiche de membre : aucune liste d'enfants ni de parents
-        allow read: if signedIn() && request.auth.uid == uid;
+        // Un parent ne lit que sa propre fiche : aucune liste d'enfants ni de parents. Seul(e) l'enseignant(e) du groupe voit la liste de ses élèves.
+        allow read: if signedIn() && (request.auth.uid == uid || isGroupTeacher(gid));
         // Le créateur s'ajoute lui-même ; le premier parent d'un enfant entre directement ;
         // pour un enfant déjà inscrit, le parent référent accepte une demande en attente
         allow create: if (isTeacherMail() && request.auth.uid == uid && request.resource.data.role == 'teacher'

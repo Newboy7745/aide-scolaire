@@ -496,23 +496,20 @@ function destBlock() {
   const v = IMP.vals; const mine = ownKids(IMP.ctx.gid);
   return `<label>Qui peut le voir ?</label>
     <label class="chk"><input type="radio" name="dest" value="classe" ${v.dest === 'classe' ? 'checked' : ''}> Toute la classe</label>
-    <label class="chk"><input type="radio" name="dest" value="kids" ${v.dest === 'kids' ? 'checked' : ''}> La famille d'enfants précis</label>
-    <div id="i-kids-wrap" ${v.dest === 'kids' ? '' : 'hidden'}>
-      ${mine.map((k) => `<label class="chk"><input type="checkbox" name="kidown" value="${esc(k.id)}" ${v.kidsOwn.includes(k.id) ? 'checked' : ''}> ${esc(childTag(k))} (ma famille)</label>`).join('')}
-      <label for="i-kids">${mine.length ? 'Autres enfants' : 'Enfants concernés'} (un par ligne : prénom puis 3 premières lettres du nom)</label>
-      <textarea id="i-kids" rows="3">${esc(v.kidsText)}</textarea>
-      <p class="hint">Les parents inscrits pour ces enfants (les deux parents) verront ce contenu. Les autres familles ne le verront pas.</p></div>
+    ${mine.length ? `<label class="chk"><input type="radio" name="dest" value="kids" ${v.dest === 'kids' ? 'checked' : ''}> Ma famille${mine.length === 1 ? ` (${esc(childTag(mine[0]))})` : ''}</label>
+    <div id="i-kids-wrap" ${v.dest === 'kids' && mine.length > 1 ? '' : 'hidden'}>
+      ${mine.length > 1 ? mine.map((k) => `<label class="chk"><input type="checkbox" name="kidown" value="${esc(k.id)}" ${v.kidsOwn.includes(k.id) ? 'checked' : ''}> ${esc(childTag(k))}</label>`).join('') : ''}</div>
+    <p class="hint" id="i-kids-hint" ${v.dest === 'kids' ? '' : 'hidden'}>Vous et l'autre parent de l'enfant verrez ce contenu, personne d'autre.</p>` : ''}
     <label class="chk"><input type="radio" name="dest" value="moi" ${v.dest === 'moi' ? 'checked' : ''}> Moi seulement (sur cet appareil)</label>`;
 }
-function parseKids(text) {
-  const out = []; const bad = [];
-  String(text || '').split('\n').map((l) => l.trim()).filter(Boolean).forEach((l) => {
-    const w = l.replace(/[.,;]+$/g, '').split(/\s+/);
-    const init = w.length > 1 ? w[w.length - 1] : ''; const pre = fmtPrenom(w.slice(0, -1).join(' '));
-    if (!pre || init.replace(/[^\p{L}]/gu, '').length < 2) { bad.push(l); return; }
-    out.push({ key: kidKey(pre, init), label: `${pre} ${fmtInit(init)}.` });
-  });
-  return { out, bad };
+// Enseignant(e) : ses classes, et la liste de ses élèves (par niveau puis ordre alphabétique) pour cocher ceux qui sont concernés
+function teacherDest() {
+  const v = IMP.vals; const roster = IMP.roster || [];
+  return `<label>Pour qui ?</label>
+    ${IMP.ctx.groups.map((g) => `<label class="chk"><input type="checkbox" name="tgrp" value="${esc(g.gid)}" ${v.groupsAll.includes(g.gid) ? 'checked' : ''}> Toute la classe de ${esc(g.niveau)}</label>`).join('')}
+    <details class="card" ${v.pick.length ? 'open' : ''}><summary><b>Élèves précis</b></summary>
+      ${roster.map((r) => `<div class="section-title">${esc(r.niveau)}</div>${r.kids.length ? r.kids.map((k) => `<label class="chk"><input type="checkbox" name="tkid" value="${esc(r.gid + '|' + k.key)}" ${v.pick.includes(r.gid + '|' + k.key) ? 'checked' : ''}> ${esc(k.name)}</label>`).join('') : '<p class="muted">Aucun élève inscrit pour le moment.</p>'}`).join('') || '<p class="muted">Aucun élève pour le moment.</p>'}
+      <p class="hint">Les parents de chaque élève coché (les deux parents) verront ce contenu, personne d'autre.</p></details>`;
 }
 function importForm() {
   const v = IMP.vals; const ctx = IMP.ctx;
@@ -533,7 +530,7 @@ function importForm() {
       <p class="hint">Si le document ne concerne qu'une partie des niveaux cochés, précisez laquelle.</p>
       <label for="i-text">Texte (relisez et corrigez si besoin)</label><textarea id="i-text" rows="12">${esc(v.text)}</textarea>
       ${IMP.pages.length ? `<label class="chk"><input type="checkbox" id="i-pages" ${v.withPages ? 'checked' : ''}> Joindre les aperçus des pages (${IMP.pages.length}), utile pour les figures</label>` : ''}
-      ${IMP.ctx.gid ? destBlock() : ''}
+      ${IMP.ctx.teacher ? teacherDest() : IMP.ctx.gid ? destBlock() : ''}
       <p class="err" id="i-err" hidden></p>
       <button class="btn" type="submit">Enregistrer</button>
       <button class="btn ghost" type="button" data-a="closeModal">Annuler</button>
@@ -544,7 +541,8 @@ function collectImport(f) {
   v.title = q('#i-title').value.trim(); v.kind = q('#i-kind').value; v.matiere = q('#i-mat').value; v.domaine = q('#i-dom').value;
   v.niveaux = [...f.querySelectorAll('.lvls input:checked')].map((x) => x.value); v.precision = q('#i-prec').value.trim(); v.text = q('#i-text').value;
   v.withPages = !!q('#i-pages')?.checked; v.dest = q('input[name=dest]:checked')?.value || (IMP.ctx.gid ? 'classe' : 'moi');
-  v.kidsOwn = [...f.querySelectorAll('input[name=kidown]:checked')].map((x) => x.value); v.kidsText = q('#i-kids')?.value || '';
+  v.kidsOwn = [...f.querySelectorAll('input[name=kidown]:checked')].map((x) => x.value);
+  if (IMP.ctx.teacher) { v.groupsAll = [...f.querySelectorAll('input[name=tgrp]:checked')].map((x) => x.value); v.pick = [...f.querySelectorAll('input[name=tkid]:checked')].map((x) => x.value); }
 }
 function fillDomaines(f) {
   collectImport(f);
@@ -555,8 +553,9 @@ function fillDomaines(f) {
 }
 async function startImport(files, ctx) {
   if (!files.length) return;
-  IMP = { ctx, vals: null, pages: [], notes: [] };
+  IMP = { ctx, vals: null, pages: [], notes: [], roster: [] };
   S.modal = { type: 'import', stage: 'read' }; render();
+  const rosterJob = ctx.teacher ? Promise.all(ctx.groups.map(async (g) => ({ gid: g.gid, niveau: g.niveau, kids: await B.listRoster(g.gid).catch(() => []) }))) : Promise.resolve([]);
   let r = { text: '', pages: [], notes: [] };
   try {
     r = await readFiles(files, {
@@ -565,28 +564,38 @@ async function startImport(files, ctx) {
     });
   } catch (e) { r.notes = ['Lecture impossible : ' + (e.message || 'erreur') + '.']; }
   if (S.modal?.type !== 'import' || !IMP) return;
+  IMP.roster = await rosterJob;
   const head = r.text.split('\n').find((l) => l.startsWith('## '))?.slice(3);
   const guess = /exercice|calcul|compl[eè]te|probl[eè]me/i.test(r.text) ? 'exercices' : /devoir/i.test(r.text) ? 'devoir' : 'lecon';
   const sentence = (t) => { const L = t.replace(/[^\p{L}]/gu, ''); return L && L === L.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; };
   const title = sentence(head || files[0].name.replace(/\.[a-z0-9]+$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[_-]+/g, ' ')).slice(0, 100);
   IMP.pages = r.pages; IMP.notes = r.notes;
-  IMP.vals = { title, kind: guess, matiere: ctx.matiere || 'maths', domaine: '', niveaux: [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: ctx.gid ? 'classe' : 'moi', kidsOwn: [], kidsText: '' };
+  IMP.vals = { title, kind: guess, matiere: ctx.matiere || 'maths', domaine: '', niveaux: [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: ctx.gid ? 'classe' : 'moi', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
   S.modal = { type: 'import', stage: 'review' }; render();
 }
 async function saveImport() {
   const v = IMP.vals; const ctx = IMP.ctx; const pages = v.withPages ? IMP.pages : [];
   const item = { title: v.title.slice(0, 120), kind: v.kind, matiere: v.matiere, domaine: v.domaine, niveaux: v.niveaux, precision: v.precision.slice(0, 160), text: v.text.slice(0, 59000), fromTeacher: isStaff() };
-  if (v.dest === 'classe' || v.dest === 'kids') {
+  const ownSel = () => { const own = ownKids(ctx.gid); const sel = own.length > 1 ? own.filter((k) => v.kidsOwn.includes(k.id)) : own; return sel.map((k) => ({ key: childKeyOf(k), label: childTag(k) })); };
+  if (ctx.teacher || v.dest === 'classe' || v.dest === 'kids') {
+    // Liste des envois : [identifiant du groupe, public]
+    const jobs = [];
+    if (ctx.teacher) {
+      v.groupsAll.forEach((gid) => jobs.push([gid, { type: 'classe' }]));
+      const by = {}; v.pick.forEach((p) => { const [gid, key] = p.split('|'); (by[gid] = by[gid] || []).push(key); });
+      Object.entries(by).forEach(([gid, keys]) => {
+        const names = (IMP.roster.find((r) => r.gid === gid)?.kids || []).filter((k) => keys.includes(k.key)).map((k) => k.name);
+        jobs.push([gid, { type: 'kids', keys, labels: names }]);
+      });
+    } else if (v.dest === 'classe') jobs.push([ctx.gid, { type: 'classe' }]);
+    else { const all = ownSel(); jobs.push([ctx.gid, { type: 'kids', keys: all.map((k) => k.key), labels: all.map((k) => k.label) }]); }
     try {
-      let aud = { type: 'classe' };
-      if (v.dest === 'kids') {
-        const typed = parseKids(v.kidsText).out; const own = ownKids(ctx.gid).filter((k) => v.kidsOwn.includes(k.id)).map((k) => ({ key: childKeyOf(k), label: childTag(k) }));
-        const all = [...own, ...typed].filter((k, i, a) => a.findIndex((z) => z.key === k.key) === i);
-        aud = { type: 'kids', keys: all.map((k) => k.key), labels: all.map((k) => k.label) };
+      for (const [gid, aud] of jobs) {
+        await B.addContent(gid, item, pages, aud);
+        if (aud.type === 'classe') B.postFeed(gid, { title: item.title, label: ctx.label }).catch(() => {});
+        dropContents(gid);
       }
-      await B.addContent(ctx.gid, item, pages, aud);
-      if (v.dest === 'classe') B.postFeed(ctx.gid, { title: item.title, label: ctx.label }).catch(() => {});
-      dropContents(ctx.gid); toast(v.dest === 'kids' ? 'Partagé avec les familles choisies ✅' : 'Partagé avec la classe ✅');
+      toast(jobs.every(([, a]) => a.type === 'kids') ? 'Partagé avec les familles choisies ✅' : 'Partagé avec la classe ✅');
     } catch (e) { toast('Enregistrement impossible : ' + frError(e)); S.modal = { type: 'import', stage: 'review' }; render(); return; }
   } else {
     await putDoc({ id: `${S.user.uid}:t:${Date.now().toString(36)}`, owner: S.user.uid, type: 'texte', priv: true, pages, size: 0, order: 0, createdAt: Date.now(), ...item });
@@ -1092,12 +1101,14 @@ async function importFiles(files) {
 $app.addEventListener('change', (e) => {
   if (e.target.id === 'impfile') {
     const d = e.target.dataset; const files = [...e.target.files]; e.target.value = '';
-    startImport(files, { gid: d.gid || '', niveau: d.n, matiere: d.mat || 'maths', label: d.label || '' }); return;
+    const teacher = S.profile?.role === 'enseignant';
+    const groups = teacher ? Object.entries(S.profile.teacherGroups || {}).filter(([k]) => k.startsWith(curYear + '_')).map(([k, g]) => ({ gid: g.groupId, niveau: k.split('_')[1] })).sort((a, b) => NIVEAUX.indexOf(a.niveau) - NIVEAUX.indexOf(b.niveau)) : [];
+    startImport(files, { gid: d.gid || '', niveau: d.n, matiere: d.mat || 'maths', label: d.label || '', teacher, groups }); return;
   }
   if (e.target.closest('form[data-form=importSave]')) {
     const f = e.target.closest('form');
     if (e.target.id === 'i-mat' || e.target.closest('.lvls')) fillDomaines(f);
-    if (e.target.name === 'dest') { const w = f.querySelector('#i-kids-wrap'); if (w) w.hidden = e.target.value !== 'kids'; }
+    if (e.target.name === 'dest') { const w = f.querySelector('#i-kids-wrap'); const mine = f.querySelectorAll('input[name=kidown]').length > 1; if (w) w.hidden = e.target.value !== 'kids' || !mine; const h = f.querySelector('#i-kids-hint'); if (h) h.hidden = e.target.value !== 'kids'; }
     return;
   }
   if (e.target.id === 'docfile') { importFiles([...e.target.files]); e.target.value = ''; return; }
@@ -1167,13 +1178,12 @@ $app.addEventListener('submit', async (e) => {
       if (!v.title) return fail('Donnez un titre.');
       if (v.text.trim().length < 3 && !(v.withPages && IMP.pages.length)) return fail('Le texte est vide : écrivez ou collez le contenu.');
       if (!v.niveaux.length) return fail('Choisissez au moins un niveau.');
-      if (v.dest === 'kids') {
-        const { out, bad } = parseKids(v.kidsText);
-        if (bad.length) return fail(`Ligne à corriger : « ${bad[0]} ». Écrivez le prénom puis les 3 premières lettres du nom.`);
-        if (!out.length && !v.kidsOwn.length) return fail('Choisissez ou écrivez au moins un enfant.');
-      }
-      const ok = await askConfirm({ title: v.dest === 'classe' ? 'Partager avec la classe ?' : v.dest === 'kids' ? 'Partager avec ces familles ?' : 'Enregistrer pour vous ?',
-        text: `« ${v.title} » (${v.niveaux.join(', ')}) ${v.dest === 'classe' ? 'sera visible par tous les parents et l\'enseignant(e) de la classe.' : v.dest === 'kids' ? 'sera visible par les parents des enfants choisis uniquement.' : 'restera sur cet appareil.'}`, ok: 'Valider' });
+      if (IMP.ctx.teacher && !v.groupsAll.length && !v.pick.length) return fail('Choisissez au moins une classe ou un élève.');
+      if (!IMP.ctx.teacher && v.dest === 'kids' && ownKids(IMP.ctx.gid).length > 1 && !v.kidsOwn.length) return fail('Choisissez au moins un enfant.');
+      const nbPick = v.pick ? v.pick.length : 0;
+      const who = IMP.ctx.teacher ? `sera visible par les parents de ${v.groupsAll.length ? (v.groupsAll.length > 1 ? 'toutes les classes cochées' : 'toute la classe') : ''}${v.groupsAll.length && nbPick ? ' et de ' : ''}${nbPick ? nbPick + ' élève' + (nbPick > 1 ? 's' : '') + ' choisi' + (nbPick > 1 ? 's' : '') : ''}.`
+        : v.dest === 'classe' ? 'sera visible par tous les parents et l\'enseignant(e) de la classe.' : v.dest === 'kids' ? 'sera visible par votre famille (vous et l\'autre parent) et l\'enseignant(e).' : 'restera sur cet appareil.';
+      const ok = await askConfirm({ title: IMP.ctx.teacher || v.dest !== 'moi' ? 'Partager ce contenu ?' : 'Enregistrer pour vous ?', text: `« ${v.title} » (${v.niveaux.join(', ')}) ${who}`, ok: 'Valider' });
       if (!ok) { S.modal = { type: 'import', stage: 'review' }; render(); return; }
       await saveImport();
     } else if (kind === 'playAnswer') {

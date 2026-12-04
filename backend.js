@@ -13,6 +13,12 @@ function newCode() {
 
 // j***@gmail.com : permet de reconnaître une personne sans révéler son adresse
 // Clé stable d'un enfant dans un groupe : prénom + initiale (ou 3 premières lettres du nom), sans accents ni espaces
+// Élèves d'un groupe d'après les fiches de membres (un enfant = une entrée, même avec deux parents), triés par ordre alphabétique
+function rosterFrom(members) {
+  const m = new Map();
+  members.forEach((x) => { if (x.role === 'teacher' || !x.childKey) return; if (!m.has(x.childKey)) m.set(x.childKey, { key: x.childKey, name: String(x.label || x.childKey).replace(/^.*? de /, '') }); });
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+}
 export function kidKey(prenom, initiale) {
   const n = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   return `${n(prenom)}-${n(initiale)}`;
@@ -188,6 +194,11 @@ async function firebaseBackend(cfg) {
     },
     async postFeed(gid, { title, label }) {
       await fs.addDoc(fs.collection(db, 'classGroups', gid, 'feed'), { type: 'doc', title, label, authorUid: uid(), createdAt: Date.now() });
+    },
+    // Liste des élèves d'un groupe (réservée à l'enseignant(e) du groupe par les règles Firestore)
+    async listRoster(gid) {
+      const snap = await fs.getDocs(fs.collection(db, 'classGroups', gid, 'members'));
+      return rosterFrom(snap.docs.map((d) => d.data()));
     },
     // Contenus de la classe : pour toute la classe, ou pour des familles précises (une copie par enfant)
     async listContents(gid, myKey) {
@@ -389,6 +400,7 @@ function localBackend() {
       if (!g.members.some((m) => m.uid === acctId(d))) { g.members.push({ uid: acctId(d), label, childKey: '', joinedAt: Date.now(), role: 'teacher' }); save(d); }
       return pub(g);
     },
+    async listRoster(gid) { const g = findG(load(), gid); return rosterFrom(g ? g.members : []); },
     async listContents(gid, myKey) {
       const d = load(); const g = findG(d, gid); const me = acctId(d);
       const tch = !!g && (d.teachers || []).some((t) => t.id === g.teacherId && t.teacherUid === me);
@@ -473,45 +485,63 @@ function localBackend() {
 }
 
 /* ------------------------------------------------ mode test : comptes et données fictives */
-const LEVELS = ['CP', 'CE1', 'CE2', 'CM1', 'CM2'];
+// Classes fictives : une par niveau, plus une classe à double niveau CM1-CM2 ; 20 élèves par classe
+const CLASSES = [
+  { id: 'CP', niveaux: ['CP'] }, { id: 'CE1', niveaux: ['CE1'] }, { id: 'CE2', niveaux: ['CE2'] },
+  { id: 'CM1', niveaux: ['CM1'] }, { id: 'CM2', niveaux: ['CM2'] }, { id: 'Mixte', niveaux: ['CM1', 'CM2'], nom: 'CM1-CM2' },
+];
+const cName = (c) => c.nom || c.id;
 export const TEST_ACCTS = [
   { id: 'papa', label: 'Khalid (papa, administrateur)', kind: 'parent', group: 'Ma famille' },
   { id: 'maman', label: 'Maman TEST', kind: 'parent', group: 'Ma famille' },
-  ...LEVELS.map((n) => ({ id: 'fam' + n, label: `Parents fictifs ${n}`, kind: 'parent', group: 'Parents fictifs (5 élèves)' })),
-  ...LEVELS.map((n) => ({ id: 'prof' + n, label: `Enseignant(e) ${n}`, kind: 'teacher', group: 'Enseignants' })),
+  ...CLASSES.map((c) => ({ id: 'fam' + c.id, label: `Parents fictifs ${cName(c)}`, kind: 'parent', group: 'Parents fictifs' })),
+  ...CLASSES.map((c) => ({ id: 'prof' + c.id, label: `Enseignant(e) ${cName(c)}`, kind: 'teacher', group: 'Enseignants (une classe chacun)' })),
   { id: 'direction', label: 'Direction', kind: 'direction', group: 'Direction' },
 ];
-const FICTIVES = {
-  CP: [['Léa', 'Abi'], ['Noé', 'Bar'], ['Inès', 'Cor'], ['Tom', 'Dav'], ['Zoé', 'Emo']],
-  CE1: [['Hugo', 'Fab'], ['Jade', 'Gar'], ['Nils', 'Hen'], ['Lina', 'Ivo'], ['Théo', 'Jul']],
-  CE2: [['Emma', 'Kar'], ['Adam', 'Lef'], ['Rose', 'Mar'], ['Ilan', 'Nad'], ['Alix', 'Oli']],
-  CM1: [['Lucas', 'Per'], ['Anna', 'Qui'], ['Sami', 'Rob'], ['Clara', 'Sim'], ['Enzo', 'Tho']],
-  CM2: [['Maya', 'Urb'], ['Jules', 'Val'], ['Nour', 'Wag'], ['Eliott', 'Xav'], ['Lola', 'Yan']],
-};
+const PRE = ['Léa', 'Noé', 'Inès', 'Tom', 'Zoé', 'Hugo', 'Jade', 'Nils', 'Lina', 'Théo', 'Emma', 'Adam', 'Rose', 'Ilan', 'Alix', 'Lucas', 'Anna', 'Sami', 'Clara', 'Enzo', 'Maya', 'Jules', 'Nour', 'Eliott', 'Lola', 'Aya', 'Axel', 'Mia', 'Yanis', 'Eva', 'Ayoub', 'Lény', 'Sara', 'Mathis', 'Ambre', 'Rayan', 'Camille', 'Naël', 'Louise', 'Malo'];
+const FAM = ['Abi', 'Bar', 'Cor', 'Dav', 'Emo', 'Fab', 'Gar', 'Hen', 'Ivo', 'Jul', 'Kar', 'Lef', 'Mar', 'Nad', 'Oli', 'Per', 'Qui', 'Rob', 'Sim', 'Tho', 'Urb', 'Val', 'Wag', 'Xav', 'Yan', 'Zim', 'Bel', 'Cha', 'Dup', 'Eli', 'Fon', 'Gui', 'Hub', 'Jac', 'Lam', 'Mor', 'Noe', 'Pel', 'Rey', 'Sau'];
 function seedTest() {
   const annee = anneeScolaire(); const now = Date.now(); let n = 0;
   const d = { seeded: true, acct: 'papa', teachers: [], groups: {}, accts: {} };
   const child = (prenom, initiale, niveau, avatar, classe) => ({ id: 'c' + (++n), prenom, initiale, niveau, avatar, anneeScolaire: annee, historique: [{ annee, niveau }], classe: classe || null, createdAt: now + n });
   const gInfo = (g) => ({ groupId: g.groupId, code: g.code, niveau: g.niveau, enseignant: g.enseignant, annee, pending: false });
-  const codes = { CP: 'TESTCP', CE1: 'TESTC1', CE2: 'TESTC2', CM1: 'TESTM1', CM2: 'TESTM2' };
-  LEVELS.forEach((lv, i) => {
-    const genre = i % 2 ? 'Monsieur' : 'Madame';
-    const t = { id: kidKey('Test', lv), genre, nom: 'Test', prenom: lv, niveaux: [lv], createdAt: now, teacherUid: 'prof' + lv };
+  const AV = ['🐼', '🦁', '🐯', '🐸', '🦄', '🐙', '🚀'];
+  const selKey = kidKey('Selman', 'Tes'); const janKey = kidKey('Jandal', 'Tes');
+  CLASSES.forEach((cl, ci) => {
+    const genre = ci % 2 ? 'Monsieur' : 'Madame';
+    const t = { id: kidKey('Test', cName(cl)), genre, nom: 'Test', prenom: cName(cl), niveaux: cl.niveaux, createdAt: now, teacherUid: 'prof' + cl.id };
     d.teachers.push(t);
-    const g = { groupId: 'g-' + lv, code: codes[lv], niveau: lv, enseignant: `${genre} Test`, teacherId: t.id, annee, pending: false, pendingList: [],
-      members: [{ uid: 'prof' + lv, label: `${genre} Test (enseignant)`, childKey: '', joinedAt: now, role: 'admin' }] };
-    FICTIVES[lv].forEach(([pre, nom], k) => g.members.push({ uid: `fake-${lv}-${k}`, label: `${k % 2 ? 'Maman' : 'Papa'} de ${pre} ${nom}.`, childKey: kidKey(pre, nom), joinedAt: now, role: 'member' }));
-    d.groups[g.code] = g;
-    d.accts['prof' + lv] = { profile: { role: 'enseignant', prenom: lv, teacher: { id: t.id, genre, nom: 'Test', prenom: lv, niveaux: [lv] }, teacherGroups: { [`${annee}_${lv}`]: { groupId: g.groupId, code: g.code } } }, children: [] };
-    d.accts['fam' + lv] = { profile: { role: 'autre', roleAutre: 'Parent', prenom: 'Famille test' },
-      children: FICTIVES[lv].map(([pre, nom], k) => child(pre, nom, lv, ['🐼', '🦁', '🐯', '🐸', '🦄'][k], gInfo(g))) };
+    const tg = {}; let famDone = 0;
+    cl.niveaux.forEach((lv, li) => {
+      const hasTest = (cl.id === 'Mixte' && lv === 'CM2') || cl.id === 'CE1';
+      const per = 20 / cl.niveaux.length - (hasTest ? 1 : 0); const used = new Set();
+      const g = { groupId: `g-${cl.id}-${lv}`, code: `T${cl.id.slice(0, 2).toUpperCase()}${lv.slice(-2)}${li}`.slice(0, 6).toUpperCase(), niveau: lv, enseignant: `${genre} Test`, teacherId: t.id, annee, pending: false, pendingList: [],
+        members: [{ uid: 'prof' + cl.id, label: `${genre} Test (enseignant)`, childKey: '', joinedAt: now, role: 'teacher' }] };
+      const kids = [];
+      for (let i = 0; kids.length < per; i++) {
+        const pre = PRE[(i * 7 + ci * 3 + li * 5) % PRE.length]; const fam = FAM[(i * 11 + ci * 5 + li * 7) % FAM.length]; const k = kidKey(pre, fam);
+        if (used.has(k)) continue; used.add(k); kids.push([pre, fam]);
+      }
+      const mine = [];
+      kids.forEach(([pre, fam], k) => {
+        const uidK = k < 2 && famDone < 2 + (cl.niveaux.length - 1) ? 'fam' + cl.id : `fake-${cl.id}-${lv}-${k}`;
+        g.members.push({ uid: uidK, label: `${k % 2 ? 'Maman' : 'Papa'} de ${pre} ${fam}.`, childKey: kidKey(pre, fam), joinedAt: now, role: 'member' });
+        if (uidK === 'fam' + cl.id) mine.push(child(pre, fam, lv, AV[k % AV.length], null));
+      });
+      // Selman TEST (CM2) dans la classe CM1-CM2, Jandal TEST (CE1) dans la classe de CE1 seul : papa et maman sont parents des deux
+      if (cl.id === 'Mixte' && lv === 'CM2') ['papa', 'maman'].forEach((u) => g.members.push({ uid: u, label: `${u === 'papa' ? 'Papa' : 'Maman'} de Selman Tes.`, childKey: selKey, joinedAt: now, role: 'member' }));
+      if (cl.id === 'CE1') ['papa', 'maman'].forEach((u) => g.members.push({ uid: u, label: `${u === 'papa' ? 'Papa' : 'Maman'} de Jandal Tes.`, childKey: janKey, joinedAt: now, role: 'member' }));
+      d.groups[g.code] = g; tg[`${annee}_${lv}`] = { groupId: g.groupId, code: g.code };
+      mine.forEach((c) => { c.classe = gInfo(g); });
+      d.accts['fam' + cl.id] = d.accts['fam' + cl.id] || { profile: { role: 'autre', roleAutre: 'Parent', prenom: 'Famille test' }, children: [] };
+      d.accts['fam' + cl.id].children.push(...mine); famDone += 1;
+    });
+    d.accts['prof' + cl.id] = { profile: { role: 'enseignant', prenom: cName(cl), teacher: { id: t.id, genre, nom: 'Test', prenom: cName(cl), niveaux: cl.niveaux }, teacherGroups: tg }, children: [] };
   });
-  const cm2 = d.groups[codes.CM2]; const ce1 = d.groups[codes.CE1];
-  const selKey = kidKey('Selman', 'Ajd'); const janKey = kidKey('Jandal', 'Ajd');
-  cm2.members.push({ uid: 'papa', label: 'Papa de Selman Ajd.', childKey: selKey, joinedAt: now, role: 'member' });
-  ce1.members.push({ uid: 'papa', label: 'Papa de Jandal Ajd.', childKey: janKey, joinedAt: now, role: 'member' });
-  d.accts.papa = { profile: { role: 'papa', prenom: 'Khalid' }, children: [child('Selman', 'Ajd', 'CM2', '🦊', gInfo(cm2)), child('Jandal', 'Ajd', 'CE1', '🐼', gInfo(ce1))] };
-  d.accts.maman = { profile: { role: 'maman', prenom: 'Maman Test' }, children: [child('Selman', 'Ajd', 'CM2', '🦊'), child('Jandal', 'Ajd', 'CE1', '🐼')] };
+  const gOf = (id, lv) => Object.values(d.groups).find((g) => g.groupId === `g-${id}-${lv}`);
+  const mk = () => [child('Selman', 'Tes', 'CM2', '🦊', gInfo(gOf('Mixte', 'CM2'))), child('Jandal', 'Tes', 'CE1', '🐼', gInfo(gOf('CE1', 'CE1')))];
+  d.accts.papa = { profile: { role: 'papa', prenom: 'Khalid' }, children: mk() };
+  d.accts.maman = { profile: { role: 'maman', prenom: 'Maman Test' }, children: mk() };
   d.accts.direction = { profile: { role: 'direction' }, children: [] };
   return d;
 }
