@@ -7,9 +7,9 @@ const $toast = document.getElementById('toast');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const S = {
-  ready: false, user: null, children: [], activeId: null,
-  tab: 'home', subject: null, modal: null, error: '', busy: false,
-  mailOpen: false, needConfirm: false, mailEmail: '', members: {}, fatal: '',
+  ready: false, user: null, profile: null, children: [], activeId: null,
+  tab: 'home', subject: null, modal: null, error: '', errorFor: '', notice: '', busy: false,
+  mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
 };
 let B, FB, LB;
 let deferredPrompt = null;
@@ -22,11 +22,19 @@ window.addEventListener('appinstalled', () => { deferredPrompt = null; toast('Ap
 
 function toast(msg) {
   $toast.textContent = msg; $toast.classList.add('show');
-  clearTimeout(toast.t); toast.t = setTimeout(() => $toast.classList.remove('show'), 3200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => $toast.classList.remove('show'), 4200);
 }
 
 const active = () => S.children.find((c) => c.id === S.activeId) || S.children[0] || null;
 const curYear = anneeScolaire();
+const fmt = (ts) => new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+// « Papa », « Maman » ou ce que le parent a précisé
+const roleLabel = (p) => (p?.role === 'papa' ? 'Papa' : p?.role === 'maman' ? 'Maman'
+  : (p?.roleAutre ? p.roleAutre.charAt(0).toUpperCase() + p.roleAutre.slice(1) : 'Parent'));
+const childTag = (c) => `${c.prenom}${c.initiale ? ' ' + c.initiale + '.' : ''}`;
+const labelFor = (c) => `${roleLabel(S.profile)} de ${childTag(c)}`; // seule mention visible des autres parents
+const needsVerify = () => B.mode === 'firebase' && S.user && !S.user.verified;
 
 /* ================================================================ démarrage */
 async function boot() {
@@ -41,10 +49,13 @@ async function boot() {
     if (B !== which) return;
     S.user = user;
     if (user) {
-      try { S.children = await B.listChildren(); } catch (e) { toast('Lecture impossible : ' + (e.message || e)); S.children = []; }
+      try {
+        S.profile = await B.getProfile();
+        S.children = await B.listChildren();
+      } catch (e) { toast('Lecture impossible : ' + frError(e)); S.children = []; S.profile = S.profile || {}; }
       const saved = localStorage.getItem('mc_active');
       S.activeId = S.children.find((c) => c.id === saved)?.id || S.children[0]?.id || null;
-    } else { S.children = []; S.activeId = null; }
+    } else { S.children = []; S.profile = null; S.activeId = null; S.groups = {}; }
     S.ready = true; S.tab = 'home'; S.subject = null; S.modal = null; render();
   };
   LB.onAuth(handler(LB));
@@ -54,8 +65,8 @@ async function boot() {
 /* ================================================================== rendu */
 function render() {
   if (!S.ready) return;
-  if (S.fatal) { $app.innerHTML = `<div class="login"><div class="logo">📡</div><h1>Hors connexion</h1><p class="tag">${esc(S.fatal)}</p><button class="btn" data-a="reload">Réessayer</button></div>`; return; }
   if (!S.user) { $app.innerHTML = loginView(); return; }
+  if (!S.profile?.role) { $app.innerHTML = roleView(); return; }
   if (!S.children.length) { $app.innerHTML = welcomeView(); return; }
   $app.innerHTML = shellView();
 }
@@ -80,7 +91,7 @@ function loginView() {
     <img class="brand-logo" src="icon-192.png" alt="" width="132" height="132">
     <img class="wordmark" src="logo-texte.png" alt="Aide scolaire - École des Sablons">
     <p class="tag">Leçons, devoirs et exercices du CP au CM2,<br>avec un suivi pour chaque enfant.</p>
-    ${local ? `<div class="card soft"><b>Mode test</b><p class="muted">Firebase n'est pas encore configuré : tout est gardé sur cet appareil. Les connexions Google et mail s'activeront après la configuration (voir MODE_EMPLOI).</p></div>
+    ${local ? `<div class="card soft"><b>Mode test</b><p class="muted">Firebase n'est pas encore configuré : tout est gardé sur cet appareil. Les connexions Google et mail s'activeront après la configuration.</p></div>
       <button class="btn" data-a="local">Essayer l'application</button>` : ''}
     ${S.fbDown ? '' : `<button class="btn google" data-a="google">
       <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 12-2.1 16-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
@@ -99,24 +110,49 @@ function loginView() {
 function mailForm() {
   return `<form class="card" data-form="mail" style="margin-top:10px">
     <label for="m-email">Adresse mail</label>
-    <input id="m-email" type="email" autocomplete="email" inputmode="email" required value="${esc(S.mailEmail)}" placeholder="prenom@exemple.fr">
+    <input id="m-email" type="email" autocomplete="email" inputmode="email" required value="${esc(S.mailEmail)}" placeholder="Votre adresse mail">
     <p class="hint">🔑 <b>La première fois</b>, vous créez ici un mot de passe. Ce même mot de passe sera utilisé à chaque connexion, sur tous vos appareils. Ce n'est pas celui de votre messagerie.</p>
     <label for="m-pw">Mot de passe</label>
     <input id="m-pw" type="password" autocomplete="current-password" minlength="6" required placeholder="6 caractères minimum" value="${esc(S.mailPw || '')}">
     ${S.needConfirm ? `<label for="m-pw2">Confirmez le mot de passe</label>
       <input id="m-pw2" type="password" autocomplete="new-password" minlength="6" required>
       <p class="hint">Première connexion avec cette adresse : choisissez un mot de passe et confirmez-le, l'accès sera créé automatiquement. Si vous avez déjà utilisé cette adresse, vérifiez le mot de passe.</p>` : ''}
+    ${S.notice ? `<p class="notice">📬 ${esc(S.notice)}</p>` : ''}
     ${S.error ? `<p class="err">${esc(S.error)}</p>` : ''}
     <button class="btn" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Connexion…' : 'Continuer'}</button>
     <button class="link" type="button" data-a="forgot">Mot de passe oublié ?</button>
   </form>`;
 }
 
+/* ---------- qui est le parent ---------- */
+function roleForm(p, modal = false) {
+  const r = p?.role || '';
+  return `<form class="card" data-form="role">
+    <div class="roles">${[['papa', '👨', 'Papa'], ['maman', '👩', 'Maman'], ['autre', '🧑', 'Autre']].map(([v, e, l]) =>
+      `<label class="role"><input type="radio" name="role" value="${v}" ${r === v ? 'checked' : ''} required><span>${e}<b>${l}</b></span></label>`).join('')}</div>
+    <label for="r-autre">Si « Autre » : précisez (grand-parent, tuteur…)</label>
+    <input id="r-autre" maxlength="20" value="${esc(p?.roleAutre || '')}">
+    <p class="hint">Cette mention apparaît uniquement dans l'historique de votre groupe de classe, avec le prénom de l'enfant et l'initiale de son nom. Jamais ailleurs.</p>
+    ${S.error && S.errorFor === 'role' ? `<p class="err">${esc(S.error)}</p>` : ''}
+    <button class="btn" type="submit">${modal ? 'Enregistrer' : 'Continuer'}</button>
+    ${modal ? `<button class="btn ghost" type="button" data-a="closeModal">Annuler</button>` : ''}
+  </form>`;
+}
+function roleView() {
+  return `<div class="login">
+    <img class="brand-logo" src="icon-192.png" alt="" width="96" height="96">
+    <h1 class="plain">Bienvenue !</h1>
+    <p class="tag">Pour commencer : qui êtes-vous pour l'enfant ?</p>
+    ${roleForm(S.profile)}
+    <button class="link" data-a="logout">Se déconnecter</button>
+  </div>`;
+}
+
 /* ---------- premier enfant ---------- */
 function welcomeView() {
   return `<div class="login">
-    <div class="logo">👋</div>
-    <h1>Bienvenue !</h1>
+    <img class="brand-logo" src="icon-192.png" alt="" width="96" height="96">
+    <h1 class="plain">Votre enfant</h1>
     <p class="tag">Ajoutez votre premier enfant pour personnaliser l'application.</p>
     ${childForm(null, true)}
     <button class="link" data-a="logout">Se déconnecter</button>
@@ -126,12 +162,15 @@ function welcomeView() {
 function childForm(c, first = false) {
   return `<form class="card" data-form="child" data-id="${esc(c?.id || '')}">
     <label for="c-prenom">Prénom de l'enfant</label>
-    <input id="c-prenom" required maxlength="30" autocomplete="off" value="${esc(c?.prenom || '')}" placeholder="Ex. Selman">
+    <input id="c-prenom" required maxlength="30" autocomplete="off" value="${esc(c?.prenom || '')}">
+    <label for="c-init">Initiale du nom de famille</label>
+    <input id="c-init" required maxlength="1" autocomplete="off" style="text-transform:uppercase;max-width:90px" value="${esc(c?.initiale || '')}">
+    <p class="hint">Visible des autres parents de la classe uniquement dans l'historique du groupe (prénom + initiale).</p>
     <label for="c-niveau">Niveau scolaire (année ${curYear})</label>
     <select id="c-niveau">${NIVEAUX.map((n) => `<option ${((c?.niveau) || 'CE1') === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <label>Avatar</label>
-    <div class="avatars">${AVATARS.map((a, i) => `<label><input type="radio" name="avatar" value="${a}" ${((c?.avatar) || AVATARS[0]) === a ? 'checked' : ''}><span>${a}</span></label>`).join('')}</div>
-    ${S.error ? `<p class="err">${esc(S.error)}</p>` : ''}
+    <div class="avatars">${AVATARS.map((a) => `<label><input type="radio" name="avatar" value="${a}" ${((c?.avatar) || AVATARS[0]) === a ? 'checked' : ''}><span>${a}</span></label>`).join('')}</div>
+    ${S.error && S.errorFor === 'child' ? `<p class="err">${esc(S.error)}</p>` : ''}
     <button class="btn" type="submit">${first ? 'Commencer' : 'Enregistrer'}</button>
     ${first ? '' : `<button class="btn ghost" type="button" data-a="closeModal">Annuler</button>`}
   </form>`;
@@ -202,42 +241,94 @@ function devoirsView() {
 /* ---------- classe ---------- */
 function groupLabel(g) { return `${g.niveau} · ${g.enseignant}${g.ecole ? ' · ' + g.ecole : ''}`; }
 
+function verifyBanner() {
+  return `<div class="banner"><b>✉️ Vérifiez votre adresse mail</b>
+    Un mail de vérification a été envoyé à ${esc(S.user.email)}. <b>Regardez aussi dans vos spams (courriers indésirables)</b>, puis cliquez sur le lien. Cette étape protège les groupes de classe contre les faux comptes.
+    <div class="btns"><button class="btn small" data-a="verifyCheck">J'ai vérifié</button>
+    <button class="btn small ghost" data-a="verifyResend">Renvoyer le mail</button></div></div>`;
+}
+
 function classeView(c) {
-  if (c.classe) {
-    const n = S.members[c.classe.groupId];
-    if (n === undefined) loadMembers(c.classe.groupId);
-    return `<div class="card"><h3>${esc(groupLabel(c.classe))}</h3>
-      <p class="muted">Année ${esc(c.classe.annee)} · ${n === undefined ? '…' : n} parent${n > 1 ? 's' : ''} dans le groupe</p>
-      <div class="code">${esc(c.classe.code)}</div>
-      <p class="hint">Donnez ce code aux autres parents de la même classe : ils retrouveront les leçons et exercices déjà ajoutés par le groupe.</p>
-      <button class="btn" data-a="shareCode">📤 Envoyer le code</button>
-      <button class="btn danger" data-a="leaveClass">Quitter ce groupe</button></div>`;
-  }
-  return `<div class="card soft"><b>Groupe de classe</b><p class="muted">Un groupe réunit les parents d'un même niveau avec le même enseignant. Les contenus ajoutés par l'un sont partagés avec les autres (uniquement le texte, jamais les photos ni les réponses des enfants).</p></div>
+  if (needsVerify()) return verifyBanner();
+  if (c.classe?.pending) return pendingView(c);
+  if (c.classe) return memberView(c);
+  return `<div class="card soft"><b>Groupe de classe</b><p class="muted">Un groupe réunit les parents d'un même niveau avec le même enseignant. Les contenus ajoutés par l'un sont partagés avec les autres (uniquement le texte, jamais les photos ni les réponses des enfants). Les autres parents ne voient jamais votre profil : seulement une mention du type « ${esc(roleLabel(S.profile))} de … » dans l'historique.</p></div>
     <form class="card" data-form="createClass"><h3>Créer le groupe de ${esc(c.prenom)}</h3>
       <label for="g-ens">Nom de l'enseignant(e)</label>
-      <input id="g-ens" required maxlength="40" placeholder="Ex. Mme Martin">
+      <input id="g-ens" required maxlength="40">
       <label for="g-eco">École (facultatif)</label>
-      <input id="g-eco" maxlength="50" placeholder="Ex. École Jean Moulin, Orléans">
-      <p class="hint">Niveau : ${esc(c.niveau)} · année ${esc(curYear)}</p>
-      ${S.error && S.modal === null && S.errorFor === 'create' ? `<p class="err">${esc(S.error)}</p>` : ''}
+      <input id="g-eco" maxlength="50">
+      <p class="hint">Niveau : ${esc(c.niveau)} · année ${esc(curYear)}. Vous serez l'administrateur du groupe : vous pourrez accepter ou retirer des parents.</p>
+      ${S.error && S.errorFor === 'create' ? `<p class="err">${esc(S.error)}</p>` : ''}
       <button class="btn" type="submit">Créer et obtenir le code</button></form>
     <form class="card" data-form="joinClass"><h3>Rejoindre avec un code</h3>
       <label for="g-code">Code reçu d'un autre parent</label>
-      <input id="g-code" required maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="Ex. K7P3QX" style="text-transform:uppercase;letter-spacing:3px">
+      <input id="g-code" required maxlength="6" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px">
+      <p class="hint">Votre demande devra être acceptée par un parent du groupe.</p>
       ${S.error && S.errorFor === 'join' ? `<p class="err">${esc(S.error)}</p>` : ''}
-      <button class="btn" type="submit">Rejoindre</button></form>`;
+      <button class="btn" type="submit">Envoyer la demande</button></form>`;
 }
 
-async function loadMembers(gid) {
-  S.members[gid] = null;
-  try { S.members[gid] = await B.countMembers(gid); } catch { S.members[gid] = 1; }
+function pendingView(c) {
+  return `<div class="card empty"><div class="big">⏳</div><h3>Demande envoyée</h3>
+    <p class="muted">Un parent du groupe doit accepter votre demande. Il verra la mention « ${esc(labelFor(c))} » et votre adresse mail partiellement masquée.</p>
+    <button class="btn" data-a="checkJoin">Vérifier maintenant</button>
+    <button class="btn ghost" data-a="cancelJoin">Annuler la demande</button></div>`;
+}
+
+function memberView(c) {
+  const g = c.classe;
+  const info = S.groups[g.groupId];
+  if (!info) loadGroup(g.groupId);
+  const members = info?.members || [];
+  const pending = info?.pending || [];
+  const admin = members.some((m) => m.uid === S.user.uid && m.role === 'admin');
+  return `<div class="card"><h3>${esc(groupLabel(g))}</h3>
+      <p class="muted">Année ${esc(g.annee)} · ${info ? members.length : '…'} parent${members.length > 1 ? 's' : ''} dans le groupe</p>
+      <div class="code">${esc(g.code)}</div>
+      <p class="hint">Donnez ce code aux autres parents de la même classe. Chaque nouvelle demande doit être acceptée par un parent du groupe.</p>
+      <button class="btn" data-a="shareCode">📤 Envoyer le code</button>
+      <button class="btn danger" data-a="leaveClass">Quitter ce groupe</button></div>
+    ${pending.length ? `<div class="card"><h3>Demandes à accepter</h3>
+      ${pending.map((p) => `<div class="req"><b>${esc(p.label)}</b>
+        <span class="muted">${esc(p.emailMasked || '')} · ${fmt(p.createdAt)}</span>
+        <div class="btns"><button class="btn small" data-a="approve" data-g="${esc(g.groupId)}" data-u="${esc(p.uid)}">Accepter</button>
+        <button class="btn small ghost" data-a="reject" data-g="${esc(g.groupId)}" data-u="${esc(p.uid)}">Refuser</button></div></div>`).join('')}
+      <p class="hint">Acceptez uniquement des parents que vous connaissez (par exemple ceux de votre groupe de messagerie de classe).</p></div>` : ''}
+    <div class="section-title">Historique du groupe</div>
+    <div class="card">${members.length ? members.map((m) => `<div class="hist"><div class="grow"><b>${esc(m.label || 'Parent')}</b>
+      <span class="muted">${m.role === 'admin' ? 'a créé le groupe' : 'a rejoint le groupe'} · ${fmt(m.joinedAt)}</span></div>
+      ${admin && m.uid !== S.user.uid ? `<button class="btn small danger" data-a="removeMember" data-g="${esc(g.groupId)}" data-u="${esc(m.uid)}">Retirer</button>` : ''}</div>`).join('')
+      : '<p class="muted">Chargement…</p>'}</div>`;
+}
+
+async function loadGroup(gid) {
+  if (S.groups[gid]?.loading) return;
+  S.groups[gid] = { ...(S.groups[gid] || { members: [], pending: [] }), loading: true };
+  try {
+    const [members, pending] = await Promise.all([B.listMembers(gid), B.listPending(gid)]);
+    S.groups[gid] = { members, pending };
+  } catch { S.groups[gid] = { members: [], pending: [], error: true }; }
   if (S.tab === 'classe') render();
+}
+
+async function checkPending(c, silent) {
+  const g = await B.checkJoin(c.classe.groupId);
+  if (!g) { if (!silent) toast('Toujours en attente d\'un parent du groupe.'); return; }
+  if (g.niveau !== c.niveau) {
+    await B.leaveGroup(g.groupId); await saveChild({ ...c, classe: null }); render();
+    toast(`Ce groupe est en ${g.niveau}, alors que ${c.prenom} est en ${c.niveau}.`); return;
+  }
+  await saveChild({ ...c, classe: g }); render(); toast('Demande acceptée ✅');
 }
 
 /* ---------- profil ---------- */
 function profilView() {
-  return `<div class="section-title" style="margin-top:4px">Mes enfants</div>
+  return `${needsVerify() ? verifyBanner() : ''}
+    <div class="section-title" style="margin-top:4px">Moi</div>
+    <div class="card row"><div class="grow"><b>${esc(roleLabel(S.profile))}</b><p class="muted">Mention affichée dans l'historique de votre groupe de classe</p></div>
+      <button class="btn small soft" data-a="editRole">Modifier</button></div>
+    <div class="section-title">Mes enfants</div>
     ${S.children.map((c) => `<div class="card row"><div class="avatar">${esc(c.avatar || '🙂')}</div>
       <div class="grow"><b>${esc(c.prenom)}</b><p class="muted">${esc(c.niveau)} · ${esc(c.anneeScolaire)}</p>
       <p class="hint" style="margin-top:2px">${(c.historique || []).map((h) => `${esc(h.annee)} : ${esc(h.niveau)}`).join(' → ')}</p></div>
@@ -260,6 +351,8 @@ function modalView() {
     const c = m.id ? S.children.find((k) => k.id === m.id) : null;
     inner = `<h2>${c ? 'Modifier ' + esc(c.prenom) : 'Nouvel enfant'}</h2>${childForm(c)}
       ${c ? `<button class="btn danger" data-a="delChild" data-id="${c.id}">Supprimer cet enfant</button>` : ''}`;
+  } else if (m.type === 'role') {
+    inner = `<h2>Qui êtes-vous ?</h2>${roleForm(S.profile, true)}`;
   } else if (m.type === 'install') {
     inner = `<h2>📲 Installer l'application</h2>
       ${isIOS() ? `<p class="muted" style="margin-top:8px">Sur iPhone / iPad (dans Safari) :</p>
@@ -286,36 +379,44 @@ async function saveChild(c) {
 async function leaveGroupIfUnused(groupId, exceptId) {
   const still = S.children.some((k) => k.id !== exceptId && k.classe?.groupId === groupId);
   if (!still) { try { await B.leaveGroup(groupId); } catch { /* sans gravité */ } }
+  delete S.groups[groupId];
 }
 
 const actions = {
   reload: () => location.reload(),
   async google() {
-    setError(''); try { await B.loginGoogle(); } catch (e) { setError(e.message); render(); }
+    setError(''); try { await B.loginGoogle(); } catch (e) { setError(frError(e)); render(); }
   },
-  async local() { localStorage.setItem('mc_mode', 'local'); B = LB; await LB.loginLocal(); },
+  async local() { await LB.loginLocal(); },
   showmail() { S.mailOpen = true; setError(''); render(); },
   async forgot() {
     const email = document.getElementById('m-email')?.value.trim();
     if (!email) { setError('Saisissez d\'abord votre adresse mail.'); render(); return; }
-    S.mailEmail = email;
-    try { await B.resetPassword(email); setError(''); toast('Si ce compte existe, un mail de réinitialisation a été envoyé.'); } catch (e) { setError(frError(e)); }
+    S.mailEmail = email; S.mailPw = document.getElementById('m-pw')?.value || '';
+    try {
+      await B.resetPassword(email);
+      setError(''); S.notice = `Si un compte existe pour ${email}, un mail vient d'être envoyé. Vérifiez aussi votre dossier spam (courriers indésirables).`;
+    } catch (e) { S.notice = ''; setError(frError(e)); }
     render();
   },
-  async logout() {
-    const wasLocal = B === LB;
-    await B.logout();
-    if (wasLocal && FB) {
-      localStorage.removeItem('mc_mode'); B = FB;
-      S.user = null; S.children = []; S.activeId = null; S.tab = 'home'; render();
-    }
+  async logout() { await B.logout(); },
+  async verifyCheck() {
+    S.user = await B.refreshUser(); render();
+    if (needsVerify()) toast('Adresse pas encore vérifiée. Regardez dans vos spams, puis réessayez.');
+    else toast('Adresse vérifiée ✅');
   },
+  async verifyResend() { await B.sendVerification(); toast('Mail renvoyé. Pensez à vérifier vos spams (courriers indésirables).'); },
   switch(t) { S.activeId = t.dataset.id; localStorage.setItem('mc_active', S.activeId); S.subject = null; render(); },
-  tab(t) { S.tab = t.dataset.id; S.subject = null; setError(''); render(); window.scrollTo(0, 0); },
+  tab(t) {
+    S.tab = t.dataset.id; S.subject = null; setError(''); render(); window.scrollTo(0, 0);
+    const c = active();
+    if (S.tab === 'classe' && c?.classe?.pending && !needsVerify()) checkPending(c, true).catch(() => {});
+  },
   openSubject(t) { S.subject = t.dataset.id; render(); window.scrollTo(0, 0); },
   back() { S.subject = null; render(); },
   addChild() { setError(''); S.modal = { type: 'child' }; render(); },
   editChild(t) { setError(''); S.modal = { type: 'child', id: t.dataset.id }; render(); },
+  editRole() { setError(''); S.modal = { type: 'role' }; render(); },
   closeModal() { S.modal = null; setError(''); render(); },
   overlay(t, e) { if (e.target === t) actions.closeModal(); },
   async delChild(t) {
@@ -343,6 +444,17 @@ const actions = {
     const c = active(); if (!c.classe || !confirm('Quitter ce groupe de classe ?')) return;
     const gid = c.classe.groupId;
     await saveChild({ ...c, classe: null }); await leaveGroupIfUnused(gid, c.id); render();
+  },
+  async checkJoin() { const c = active(); await checkPending(c, false); },
+  async cancelJoin() {
+    const c = active(); const gid = c.classe.groupId;
+    await saveChild({ ...c, classe: null }); await leaveGroupIfUnused(gid, c.id); render(); toast('Demande annulée');
+  },
+  async approve(t) { await B.approve(t.dataset.g, t.dataset.u); await loadGroup(t.dataset.g); toast('Parent accepté ✅'); },
+  async reject(t) { await B.reject(t.dataset.g, t.dataset.u); await loadGroup(t.dataset.g); toast('Demande refusée'); },
+  async removeMember(t) {
+    if (!confirm('Retirer ce parent du groupe ?')) return;
+    await B.removeMember(t.dataset.g, t.dataset.u); await loadGroup(t.dataset.g); toast('Parent retiré');
   },
   async shareCode() {
     const c = active(); const g = c.classe;
@@ -379,9 +491,9 @@ function frError(e) {
     'auth/network-request-failed': 'Pas de connexion internet.',
     'auth/unauthorized-domain': 'Domaine non autorisé dans Firebase (voir MODE_EMPLOI).',
     'auth/operation-not-allowed': 'Ce mode de connexion n\'est pas activé dans Firebase.',
-    'permission-denied': 'Accès refusé : vérifiez les règles Firestore.',
+    'permission-denied': 'Accès refusé : vérifiez que votre adresse mail est vérifiée et que les règles Firestore sont publiées.',
   };
-  return m[e.code] || e.message || 'Erreur inconnue.';
+  return m[e?.code] || e?.message || 'Erreur inconnue.';
 }
 
 /* ---------- événements ---------- */
@@ -402,19 +514,32 @@ $app.addEventListener('submit', async (e) => {
       const email = f.querySelector('#m-email').value.trim();
       const pw = f.querySelector('#m-pw').value;
       const pw2 = f.querySelector('#m-pw2')?.value || '';
-      S.mailEmail = email; S.mailPw = pw; S.busy = true; setError(''); render();
+      S.mailEmail = email; S.mailPw = pw; S.busy = true; S.notice = ''; setError(''); render();
       try {
         const r = await B.loginEmail(email, pw, S.needConfirm ? pw2 : '');
         S.busy = false;
         if (r !== 'confirm') S.mailPw = '';
         if (r === 'confirm') { S.needConfirm = true; setError(''); }
+        if (r === 'created') {
+          try { await B.sendVerification(); } catch { /* sans gravité */ }
+          toast('Compte créé. Un mail de vérification vient d\'être envoyé : pensez à vérifier vos spams.');
+        }
         render();
       } catch (err) { S.busy = false; setError(frError(err)); render(); }
+    } else if (kind === 'role') {
+      const role = f.querySelector('input[name=role]:checked')?.value;
+      const roleAutre = f.querySelector('#r-autre').value.trim();
+      if (!role) return;
+      if (role === 'autre' && !roleAutre) { setError('Précisez votre lien avec l\'enfant (grand-parent, tuteur…).', 'role'); render(); return; }
+      const p = { role, roleAutre: role === 'autre' ? roleAutre : '' };
+      await B.saveProfile(p); S.profile = { ...S.profile, ...p };
+      S.modal = null; setError(''); render();
     } else if (kind === 'child') {
       const prenom = f.querySelector('#c-prenom').value.trim();
+      const initiale = f.querySelector('#c-init').value.trim().charAt(0).toUpperCase();
       const niveau = f.querySelector('#c-niveau').value;
       const avatar = f.querySelector('input[name=avatar]:checked')?.value || AVATARS[0];
-      if (!prenom) return;
+      if (!prenom || !initiale) return;
       const id = f.dataset.id;
       if (id) {
         const c = S.children.find((k) => k.id === id);
@@ -422,11 +547,11 @@ $app.addEventListener('submit', async (e) => {
         const hist = (c.historique || []).map((h) => (h.annee === curYear ? { ...h, niveau } : h));
         if (!hist.some((h) => h.annee === curYear)) hist.push({ annee: curYear, niveau });
         const old = c.classe;
-        await saveChild({ ...c, prenom, niveau, avatar, classe: changed ? null : c.classe, historique: hist, anneeScolaire: c.anneeScolaire === curYear || changed ? curYear : c.anneeScolaire });
+        await saveChild({ ...c, prenom, initiale, niveau, avatar, classe: changed ? null : c.classe, historique: hist, anneeScolaire: c.anneeScolaire === curYear || changed ? curYear : c.anneeScolaire });
         if (changed && old) await leaveGroupIfUnused(old.groupId, c.id);
         toast('Modifications enregistrées');
       } else {
-        const saved = await saveChild({ prenom, niveau, avatar, anneeScolaire: curYear, historique: [{ annee: curYear, niveau }], classe: null });
+        const saved = await saveChild({ prenom, initiale, niveau, avatar, anneeScolaire: curYear, historique: [{ annee: curYear, niveau }], classe: null });
         S.activeId = saved.id; localStorage.setItem('mc_active', saved.id);
         toast(`Bienvenue ${prenom} !`);
       }
@@ -436,15 +561,20 @@ $app.addEventListener('submit', async (e) => {
       const enseignant = f.querySelector('#g-ens').value.trim();
       const ecole = f.querySelector('#g-eco').value.trim();
       try {
-        const g = await B.createGroup({ niveau: c.niveau, enseignant, ecole, annee: curYear });
+        const g = await B.createGroup({ niveau: c.niveau, enseignant, ecole, annee: curYear, label: labelFor(c) });
         await saveChild({ ...c, classe: g }); setError(''); render(); toast('Groupe créé ✅');
       } catch (err) { setError(frError(err), 'create'); render(); }
     } else if (kind === 'joinClass') {
       const c = active();
       try {
-        const g = await B.joinGroup(f.querySelector('#g-code').value);
-        if (g.niveau !== c.niveau) throw new Error(`Ce groupe est en ${g.niveau}, alors que ${c.prenom} est en ${c.niveau}.`);
-        await saveChild({ ...c, classe: g }); setError(''); render(); toast('Groupe rejoint ✅');
+        const r = await B.requestJoin(f.querySelector('#g-code').value, labelFor(c));
+        if (r.pending) {
+          await saveChild({ ...c, classe: { groupId: r.groupId, code: r.code, pending: true } });
+          setError(''); render(); toast('Demande envoyée : un parent du groupe doit l\'accepter.');
+        } else {
+          if (r.niveau !== c.niveau) throw new Error(`Ce groupe est en ${r.niveau}, alors que ${c.prenom} est en ${c.niveau}.`);
+          await saveChild({ ...c, classe: r }); setError(''); render(); toast('Groupe rejoint ✅');
+        }
       } catch (err) { setError(frError(err), 'join'); render(); }
     }
   } catch (err) { S.busy = false; toast(frError(err)); render(); }

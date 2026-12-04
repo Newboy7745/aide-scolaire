@@ -143,3 +143,19 @@ input:focus, select:focus { outline: none; border-color: var(--navy2); }
 .hidden { display: none !important; }
 
 .devices { display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; }
+
+/* ----- rôle du parent, historique, demandes ----- */
+.login h1.plain { font-size: 26px; margin: 4px 0 0; }
+.roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.role { margin: 0; }
+.role input { display: none; }
+.role span { display: grid; place-items: center; gap: 4px; padding: 12px 6px; border-radius: 14px; border: 2px solid #D7E0EC; background: #fff; font-size: 26px; cursor: pointer; }
+.role span b { font-size: 14px; color: var(--navy); }
+.role input:checked + span { border-color: var(--gold); background: var(--gold-soft); }
+.notice { background: var(--gold-soft); border: 1px solid #F3DC9A; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-top: 10px; line-height: 1.4; }
+.hist { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #EEF2F8; }
+.hist:last-child { border-bottom: 0; }
+.hist b { display: block; }
+.hist .muted { font-size: 13px; }
+.req { padding: 10px 0; border-bottom: 1px solid #EEF2F8; display: grid; gap: 2px; }
+.req .btns { display: flex; gap: 8px; margin-top: 8px; }

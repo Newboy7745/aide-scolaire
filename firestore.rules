@@ -2,33 +2,54 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Données d'un parent : enfants, historique… visibles uniquement par lui
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    function signedIn() { return request.auth != null; }
+    // Adresse mail vérifiée (toujours vrai avec Google ; mail de vérification pour les autres adresses)
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function grp(gid) { return /databases/$(database)/documents/classGroups/$(gid); }
+    function isMember(gid) {
+      return signedIn() && exists(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid));
     }
 
-    // Code de classe -> groupe : on peut lire un code qu'on connaît, mais pas lister les codes
+    // Données privées d'un parent : profil, enfants, historique de chaque enfant
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+    match /users/{uid}/{document=**} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Code de classe -> groupe : on peut lire un code qu'on connaît, mais jamais lister les codes
     match /classCodes/{code} {
-      allow get: if request.auth != null;
+      allow get: if verified();
       allow list: if false;
-      allow create: if request.auth != null && request.resource.data.createdBy == request.auth.uid;
+      allow create: if verified() && request.resource.data.createdBy == request.auth.uid;
       allow update, delete: if false;
     }
 
     // Groupes de classe : visibles uniquement par leurs membres
     match /classGroups/{gid} {
-      allow create: if request.auth != null && request.resource.data.createdBy == request.auth.uid;
-      allow read: if request.auth != null
-        && exists(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid));
+      allow create: if verified() && request.resource.data.createdBy == request.auth.uid;
+      allow read: if isMember(gid);
       allow update, delete: if false;
 
       match /members/{uid} {
-        // Rejoindre : il faut connaître le bon code
-        allow create: if request.auth != null && request.auth.uid == uid
-          && request.resource.data.code == get(/databases/$(database)/documents/classGroups/$(gid)).data.code;
-        allow read: if request.auth != null
-          && exists(/databases/$(database)/documents/classGroups/$(gid)/members/$(request.auth.uid));
-        allow delete: if request.auth != null && request.auth.uid == uid;
+        allow read: if signedIn() && (request.auth.uid == uid || isMember(gid));
+        // Le créateur s'ajoute lui-même ; sinon un membre accepte une demande en attente
+        allow create: if verified() && request.resource.data.code == get(grp(gid)).data.code && (
+          (request.auth.uid == uid && get(grp(gid)).data.createdBy == uid)
+          || (isMember(gid) && exists(/databases/$(database)/documents/classGroups/$(gid)/pending/$(uid)))
+        );
+        // On peut quitter le groupe ; le créateur peut retirer un membre
+        allow delete: if signedIn() && (request.auth.uid == uid || get(grp(gid)).data.createdBy == request.auth.uid);
+        allow update: if false;
+      }
+
+      // Demandes en attente (il faut connaître le code, puis être accepté par un membre)
+      match /pending/{uid} {
+        allow create: if verified() && request.auth.uid == uid
+          && request.resource.data.code == get(grp(gid)).data.code;
+        allow read: if signedIn() && (request.auth.uid == uid || isMember(gid));
+        allow delete: if signedIn() && (request.auth.uid == uid || isMember(gid));
         allow update: if false;
       }
     }

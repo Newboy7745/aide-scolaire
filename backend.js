@@ -10,6 +10,13 @@ function newCode() {
   return s;
 }
 
+// j***@gmail.com : permet de reconnaître une personne sans révéler son adresse
+export function maskEmail(email) {
+  if (!email || !email.includes('@')) return '';
+  const [u, d] = email.split('@');
+  return `${u.slice(0, 1)}***@${d}`;
+}
+
 export async function createBackend(cfg, configured) {
   return configured ? firebaseBackend(cfg) : localBackend();
 }
@@ -29,13 +36,12 @@ async function firebaseBackend(cfg) {
   });
   const uid = () => auth.currentUser.uid;
   const childrenCol = () => fs.collection(db, 'users', uid(), 'children');
+  const toUser = (u) => (u ? { uid: u.uid, email: u.email, name: u.displayName, verified: !!u.emailVerified } : null);
+  const gdoc = (gid, ...rest) => fs.doc(db, 'classGroups', gid, ...rest);
 
   return {
     mode: 'firebase',
-    onAuth(cb) {
-      authM.onAuthStateChanged(auth, (u) =>
-        cb(u ? { uid: u.uid, email: u.email, name: u.displayName } : null));
-    },
+    onAuth(cb) { authM.onAuthStateChanged(auth, (u) => cb(toUser(u))); },
     async loginGoogle() {
       const p = new authM.GoogleAuthProvider();
       try {
@@ -56,7 +62,7 @@ async function firebaseBackend(cfg) {
       } catch (e) {
         const notFound = ['auth/user-not-found', 'auth/invalid-credential', 'auth/invalid-login-credentials'];
         if (!notFound.includes(e.code)) throw e;
-        if (!pw2) return 'confirm'; // on demande de confirmer le mot de passe
+        if (!pw2) return 'confirm';
         if (pw !== pw2) throw Object.assign(new Error('Les deux mots de passe sont différents.'), { code: 'app/mismatch' });
         try {
           await authM.createUserWithEmailAndPassword(auth, email, pw);
@@ -70,8 +76,22 @@ async function firebaseBackend(cfg) {
       }
     },
     resetPassword: (email) => authM.sendPasswordResetEmail(auth, email),
+    sendVerification: () => authM.sendEmailVerification(auth.currentUser),
+    async refreshUser() {
+      await auth.currentUser.reload();
+      await auth.currentUser.getIdToken(true); // met à jour le jeton (règles de sécurité)
+      return toUser(auth.currentUser);
+    },
     logout: () => authM.signOut(auth),
 
+    /* profil du parent */
+    async getProfile() {
+      const s = await fs.getDoc(fs.doc(db, 'users', uid()));
+      return s.exists() ? s.data() : {};
+    },
+    saveProfile: (p) => fs.setDoc(fs.doc(db, 'users', uid()), p, { merge: true }),
+
+    /* enfants (privés) */
     async listChildren() {
       const snap = await fs.getDocs(childrenCol());
       return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -86,7 +106,8 @@ async function firebaseBackend(cfg) {
     },
     deleteChild: (id) => fs.deleteDoc(fs.doc(db, 'users', uid(), 'children', id)),
 
-    async createGroup({ niveau, enseignant, ecole, annee }) {
+    /* groupes de classe */
+    async createGroup({ niveau, enseignant, ecole, annee, label }) {
       let code = newCode();
       for (let i = 0; i < 5; i++) {
         const ex = await fs.getDoc(fs.doc(db, 'classCodes', code));
@@ -96,24 +117,51 @@ async function firebaseBackend(cfg) {
       const gref = fs.doc(fs.collection(db, 'classGroups'));
       await fs.setDoc(gref, { niveau, enseignant, ecole, annee, code, createdBy: uid(), createdAt: Date.now() });
       await fs.setDoc(fs.doc(db, 'classCodes', code), { groupId: gref.id, createdBy: uid() });
-      await fs.setDoc(fs.doc(db, 'classGroups', gref.id, 'members', uid()), { code, joinedAt: Date.now() });
-      return { groupId: gref.id, code, niveau, enseignant, ecole, annee };
+      await fs.setDoc(gdoc(gref.id, 'members', uid()), { code, joinedAt: Date.now(), label, role: 'admin' });
+      return { groupId: gref.id, code, niveau, enseignant, ecole, annee, pending: false };
     },
-    async joinGroup(codeRaw) {
+    // Demande à rejoindre : un parent déjà membre doit accepter
+    async requestJoin(codeRaw, label) {
       const code = codeRaw.trim().toUpperCase();
       const c = await fs.getDoc(fs.doc(db, 'classCodes', code));
       if (!c.exists()) throw new Error('Code introuvable. Vérifiez-le auprès de l\'autre parent.');
       const gid = c.data().groupId;
-      await fs.setDoc(fs.doc(db, 'classGroups', gid, 'members', uid()), { code, joinedAt: Date.now() });
-      const g = await fs.getDoc(fs.doc(db, 'classGroups', gid));
+      const already = await fs.getDoc(gdoc(gid, 'members', uid()));
+      if (already.exists()) return { ...(await this.checkJoin(gid)), pending: false };
+      await fs.setDoc(gdoc(gid, 'pending', uid()), {
+        code, label, emailMasked: maskEmail(auth.currentUser.email), createdAt: Date.now(),
+      });
+      return { groupId: gid, code, pending: true };
+    },
+    async checkJoin(gid) {
+      const m = await fs.getDoc(gdoc(gid, 'members', uid()));
+      if (!m.exists()) return null;
+      const g = await fs.getDoc(gdoc(gid));
       const d = g.data();
-      return { groupId: gid, code, niveau: d.niveau, enseignant: d.enseignant, ecole: d.ecole, annee: d.annee };
+      return { groupId: gid, code: d.code, niveau: d.niveau, enseignant: d.enseignant, ecole: d.ecole, annee: d.annee, pending: false };
     },
-    async countMembers(gid) {
+    async listMembers(gid) {
       const s = await fs.getDocs(fs.collection(db, 'classGroups', gid, 'members'));
-      return s.size;
+      return s.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => a.joinedAt - b.joinedAt);
     },
-    leaveGroup: (gid) => fs.deleteDoc(fs.doc(db, 'classGroups', gid, 'members', uid())),
+    async listPending(gid) {
+      const s = await fs.getDocs(fs.collection(db, 'classGroups', gid, 'pending'));
+      return s.docs.map((d) => ({ uid: d.id, ...d.data() })).sort((a, b) => a.createdAt - b.createdAt);
+    },
+    async approve(gid, applicantUid) {
+      const p = await fs.getDoc(gdoc(gid, 'pending', applicantUid));
+      if (!p.exists()) return;
+      const d = p.data();
+      await fs.setDoc(gdoc(gid, 'members', applicantUid), {
+        code: d.code, joinedAt: Date.now(), label: d.label, role: 'member', approvedBy: uid(),
+      });
+      await fs.deleteDoc(gdoc(gid, 'pending', applicantUid));
+    },
+    reject: (gid, applicantUid) => fs.deleteDoc(gdoc(gid, 'pending', applicantUid)),
+    removeMember: (gid, memberUid) => fs.deleteDoc(gdoc(gid, 'members', memberUid)),
+    async leaveGroup(gid) {
+      await Promise.allSettled([fs.deleteDoc(gdoc(gid, 'members', uid())), fs.deleteDoc(gdoc(gid, 'pending', uid()))]);
+    },
   };
 }
 
@@ -126,15 +174,21 @@ function localBackend() {
   const save = (d) => localStorage.setItem(KEY, JSON.stringify(d));
   let cb = () => {};
   const rid = () => Math.random().toString(36).slice(2, 12);
+  const me = { uid: 'local', email: '', name: 'Mode test', verified: true };
 
   return {
     mode: 'local',
-    onAuth(f) { cb = f; f(load().on ? { uid: 'local', email: '', name: 'Sans compte' } : null); },
+    onAuth(f) { cb = f; f(load().on ? me : null); },
     async loginGoogle() { throw new Error('Connexion Google disponible après configuration de Firebase.'); },
     async loginEmail() { throw new Error('Connexion par adresse mail disponible après configuration de Firebase.'); },
     async resetPassword() {},
-    async loginLocal() { const d = load(); d.on = true; save(d); cb({ uid: 'local', email: '', name: 'Sans compte' }); },
+    async sendVerification() {},
+    async refreshUser() { return me; },
+    async loginLocal() { const d = load(); d.on = true; save(d); cb(me); },
     async logout() { const d = load(); d.on = false; save(d); cb(null); },
+
+    async getProfile() { return load().profile || {}; },
+    async saveProfile(p) { const d = load(); d.profile = { ...(d.profile || {}), ...p }; save(d); },
 
     async listChildren() { return (load().children || []).sort((a, b) => a.createdAt - b.createdAt); },
     async saveChild(c) {
@@ -146,21 +200,27 @@ function localBackend() {
     },
     async deleteChild(id) { const d = load(); d.children = (d.children || []).filter((c) => c.id !== id); save(d); },
 
-    async createGroup({ niveau, enseignant, ecole, annee }) {
+    async createGroup({ niveau, enseignant, ecole, annee, label }) {
       const d = load(); d.groups = d.groups || {};
       let code = newCode(); while (d.groups[code]) code = newCode();
-      const g = { groupId: rid(), code, niveau, enseignant, ecole, annee, members: 1 };
-      d.groups[code] = g; save(d); return g;
+      const g = { groupId: rid(), code, niveau, enseignant, ecole, annee, pending: false,
+        members: [{ uid: 'local', label, joinedAt: Date.now(), role: 'admin' }] };
+      d.groups[code] = g; save(d); return { ...g, members: undefined };
     },
-    async joinGroup(codeRaw) {
+    async requestJoin(codeRaw) {
       const d = load(); const g = (d.groups || {})[codeRaw.trim().toUpperCase()];
       if (!g) throw new Error('Code introuvable (en mode test, seuls les codes créés sur cet appareil existent).');
-      return g;
+      return { ...g, members: undefined, pending: false };
     },
-    async countMembers(gid) {
-      const d = load(); const g = Object.values(d.groups || {}).find((x) => x.groupId === gid);
-      return g ? g.members : 1;
+    async checkJoin(gid) {
+      const g = Object.values(load().groups || {}).find((x) => x.groupId === gid);
+      return g ? { ...g, members: undefined } : null;
     },
-    async leaveGroup() {},
+    async listMembers(gid) {
+      const g = Object.values(load().groups || {}).find((x) => x.groupId === gid);
+      return g ? g.members : [];
+    },
+    async listPending() { return []; },
+    async approve() {}, async reject() {}, async removeMember() {}, async leaveGroup() {},
   };
 }
