@@ -69,9 +69,8 @@ function shareButton() {
 function loginView() {
   const local = B.mode === 'local';
   return `<div class="login">
-    <img class="brand-logo" src="icon-192.png" alt="" width="96" height="96">
-    <h1>Aide scolaire</h1>
-    <p class="school">École des Sablons</p>
+    <img class="brand-logo" src="icon-192.png" alt="" width="132" height="132">
+    <img class="wordmark" src="logo-texte.png" alt="Aide scolaire - École des Sablons">
     <p class="tag">Leçons, devoirs et exercices du CP au CM2,<br>avec un suivi pour chaque enfant.</p>
     ${local ? `<div class="card soft"><b>Mode test</b><p class="muted">Firebase n'est pas encore configuré : tout est gardé sur cet appareil. Les connexions Google et mail s'activeront après la configuration (voir MODE_EMPLOI).</p></div>
       <button class="btn" data-a="local">Essayer l'application</button>` : ''}
