@@ -212,3 +212,15 @@ img.pg { width: 100%; border-radius: 10px; margin: 8px 0; border: 1px solid #D5D
 details.card summary { cursor: pointer; }
 
 .roster { margin: 8px 0 8px 22px; line-height: 1.7; }
+
+/* choix de l'année scolaire (accueil et profil) */
+.yearbar { width: 100%; max-width: 420px; margin: 4px auto 18px; text-align: center; }
+.yearbar .yl { display: block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #64748b); margin-bottom: 8px; }
+.ychips { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.ychip { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 132px; padding: 10px 18px; border-radius: 16px; border: 2px solid #d5deeb; background: #fff; color: var(--navy, #0b3a6b); font: inherit; cursor: pointer; transition: transform .12s, border-color .12s; }
+.ychip b { font-size: 18px; letter-spacing: .01em; }
+.ychip small { font-size: 12px; font-weight: 700; color: #64748b; }
+.ychip.on { background: linear-gradient(180deg, #0f4a85, #0b3a6b); border-color: var(--gold, #f6b21c); color: #fff; box-shadow: 0 6px 16px rgba(11, 58, 107, .25); }
+.ychip.on small { color: var(--gold, #f6b21c); }
+.ychip:active { transform: scale(.97); }
+.modal .yearbar { margin: 14px auto 6px; }

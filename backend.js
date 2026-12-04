@@ -188,13 +188,26 @@ async function firebaseBackend(cfg) {
         }
         await fs.setDoc(gref, { niveau, enseignant, teacherId: teacher.id, annee, code, createdBy: uid(), createdAt: Date.now() });
         await fs.setDoc(fs.doc(db, 'classCodes', code), { groupId: gref.id, createdBy: uid(), niveau });
+        try { await fs.updateDoc(kref, { code }); } catch { /* sans gravité : complété plus tard */ }
         await fs.setDoc(gdoc(gref.id, 'members', uid()), { code, joinedAt: Date.now(), label, childKey, role: 'admin' });
         await this.ensureKid(gref.id);
-        return { groupId: gref.id, code, niveau, enseignant, annee, pending: false };
+        return { groupId: gref.id, code, niveau, enseignant, teacherId: teacher.id, annee, pending: false };
       } catch (e) {
         try { await fs.deleteDoc(kref); } catch { /* sans gravité */ }
         throw e;
       }
+    },
+    // La classe d'un enseignant pour un niveau et une année existe-t-elle déjà ? (on y entre sans jamais saisir de code)
+    async findClass({ niveau, teacher, annee }) {
+      const ck = await fs.getDoc(fs.doc(db, 'classKeys', `${annee}_${niveau}_${teacher.id}`));
+      if (!ck.exists()) return null;
+      const k = ck.data();
+      if (!k.code) { const e = new Error('Cette classe vient d\'être ouverte mais n\'est pas encore prête. Réessayez un peu plus tard.'); e.code = 'class-not-ready'; throw e; }
+      return { groupId: k.groupId, code: k.code, niveau, enseignant: `${teacher.genre} ${teacher.nom}`, annee };
+    },
+    // Anciennes classes : le créateur complète l'entrée avec le code pour que les autres parents entrent en choisissant l'enseignant
+    async publishClassCode({ niveau, annee, teacherId, code }) {
+      try { await fs.updateDoc(fs.doc(db, 'classKeys', `${annee}_${niveau}_${teacherId}`), { code }); } catch { /* seul le créateur peut */ }
     },
     // Fil du groupe : nouveaux documents ajoutés par les parents (alimenté aux étapes suivantes)
     async listFeed(gid) {
@@ -308,7 +321,7 @@ async function firebaseBackend(cfg) {
       await this.ensureKid(gid);
       const g = await fs.getDoc(gdoc(gid));
       const d = g.data();
-      return { groupId: gid, code: d.code, niveau: d.niveau, enseignant: d.enseignant, annee: d.annee, pending: false };
+      return { groupId: gid, code: d.code, niveau: d.niveau, enseignant: d.enseignant, teacherId: d.teacherId, annee: d.annee, pending: false };
     },
     // Le premier parent inscrit pour un enfant en devient le référent : c'est lui qui valide les demandes pour cet enfant
     async ensureKid(gid) {
@@ -455,6 +468,11 @@ function localBackend() {
         members: [{ uid: acctId(d), label, childKey, joinedAt: Date.now(), role: 'admin' }], pendingList: [] };
       d.groups[code] = g; save(d); return pub(g);
     },
+    async findClass({ niveau, teacher, annee }) {
+      const g = Object.values(load().groups || {}).find((x) => x.teacherId === teacher.id && x.niveau === niveau && x.annee === annee);
+      return g ? { groupId: g.groupId, code: g.code, niveau, enseignant: g.enseignant, annee } : null;
+    },
+    async publishClassCode() {},
     async findGroup(codeRaw) {
       const g = (load().groups || {})[codeRaw.trim().toUpperCase()];
       if (!g) throw new Error('Code introuvable. Vérifiez-le auprès de l\'autre parent.');

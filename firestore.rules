@@ -81,7 +81,9 @@ service cloud.firestore {
       allow list: if false;
       allow create: if verified() && request.resource.data.createdBy == request.auth.uid;
       allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
-      allow update: if false;
+      // Le créateur peut compléter l'entrée avec le code d'accès de la classe (aucun autre champ)
+      allow update: if signedIn() && resource.data.createdBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code']);
     }
 
     // Groupes de classe : visibles uniquement par leurs membres

@@ -66,12 +66,12 @@ async function sendVerify() {
 const seenAt = () => S.profile?.notifSeen || 0;
 function alertList() {
   const out = [];
-  if (needsVerify()) out.push({ id: 'verify', ic: '✉️', text: 'Confirmez votre adresse mail pour utiliser les groupes de classe.', go: 'classe' });
+  if (needsVerify()) out.push({ id: 'verify', ic: '✉️', text: 'Confirmez votre adresse mail pour choisir la classe de votre enfant.', go: 'classe' });
   S.children.forEach((c) => {
     if (needsNom(c)) out.push({ id: 'nom-' + c.id, ic: '✏️', text: `Complétez le nom de famille de ${c.prenom}.`, go: 'profil', child: c.id });
     if (c.anneeScolaire !== curYear) out.push({ id: 'year-' + c.id, ic: '🎓', text: `Nouvelle année scolaire : ${c.prenom} change-t-il de niveau ?`, go: 'home', child: c.id });
     if (c.classe && !c.classe.pending) {
-      (S.groups[c.classe.groupId]?.pending || []).forEach((p) => out.push({ id: 'req-' + p.uid, ic: '👥', text: `${p.label} demande à rejoindre le groupe de ${c.prenom}.`, go: 'classe', child: c.id }));
+      (S.groups[c.classe.groupId]?.pending || []).forEach((p) => out.push({ id: 'req-' + p.uid, ic: '👥', text: `${p.label} demande à rejoindre la classe de ${c.prenom}.`, go: 'classe', child: c.id }));
     }
   });
   return out;
@@ -156,7 +156,7 @@ async function boot() {
 /* ================================================================== rendu */
 function render() {
   if (!S.ready) return;
-  if (!S.user) { $app.innerHTML = S.yearOk ? loginView() : yearView(); return; }
+  if (!S.user) { $app.innerHTML = loginView(); return; }
   if (!S.profile?.role) { $app.innerHTML = roleView(); return; }
   if (isStaff()) { $app.innerHTML = S.profile.role === 'enseignant' && !S.profile.teacher ? teacherSetupView() : staffShell(); return; }
   if (ro() && !kidsFor().length) { $app.innerHTML = roEmptyView(); return; }
@@ -253,11 +253,11 @@ function rosterBlock(g) {
   const list = S.rosters && Array.isArray(S.rosters[g.gid]) ? S.rosters[g.gid] : null;
   return `<details class="card"><summary><b>${esc(g.title || 'Élèves de ' + g.niveau)}${list ? ' (' + list.length + ')' : ''}</b></summary>
     ${list ? (list.length ? `<ol class="roster">${list.map((k) => `<li>${esc(k.name)}</li>`).join('')}</ol>` : '<p class="muted">Aucun élève inscrit pour le moment.</p>') : '<p class="muted">Chargement…</p>'}
-    <p class="hint">Les élèves apparaissent quand leur parent rejoint le groupe, par ordre alphabétique (nom, puis prénom).</p></details>`;
+    <p class="hint">Les élèves apparaissent quand leur parent choisit votre nom, par ordre alphabétique (nom, puis prénom).</p></details>`;
 }
 function teacherMatieres() {
   const groups = teacherGroupList();
-  if (!groups.length) return '<div class="card"><p class="muted">Ouvrez d\'abord le groupe de votre classe dans l\'onglet « Ma classe ».</p></div>';
+  if (!groups.length) return '<div class="card"><p class="muted">Ouvrez d\'abord votre classe dans l\'onglet « Ma classe ».</p></div>';
   const g = groups.find((x) => x.gid === S.tg) || groups[0];
   const chips = groups.length > 1 ? `<div class="chips">${groups.map((x) => `<button class="chip ${x.gid === g.gid ? 'on' : ''}" data-a="tgSwitch" data-id="${esc(x.gid)}">${esc(x.niveau)}</button>`).join('')}</div>` : '';
   if (S.contents[cKey(g.gid)] === undefined) loadContents(g.gid);
@@ -277,7 +277,7 @@ function teacherMatieres() {
 }
 function teacherDevoirs() {
   const groups = teacherGroupList();
-  if (!groups.length) return '<div class="card"><p class="muted">Ouvrez d\'abord le groupe de votre classe dans l\'onglet « Ma classe ».</p></div>';
+  if (!groups.length) return '<div class="card"><p class="muted">Ouvrez d\'abord votre classe dans l\'onglet « Ma classe ».</p></div>';
   const g = groups.find((x) => x.gid === S.tg) || groups[0];
   const chips = groups.length > 1 ? `<div class="chips">${groups.map((x) => `<button class="chip ${x.gid === g.gid ? 'on' : ''}" data-a="tgSwitch" data-id="${esc(x.gid)}">${esc(x.niveau)}</button>`).join('')}</div>` : '';
   if (S.contents[cKey(g.gid)] === undefined) loadContents(g.gid);
@@ -295,23 +295,23 @@ function teacherDevoirs() {
 function teacherContents(g, n) {
   if (S.contents[cKey(g.groupId)] === undefined) loadContents(g.groupId);
   const list = Array.isArray(S.contents[cKey(g.groupId)]) ? S.contents[cKey(g.groupId)] : [];
-  return `<div class="section-title">Contenus du groupe ${esc(n)}</div>${list.map(contentRow).join('') || '<p class="muted">Aucun contenu pour le moment.</p>'}
+  return `<div class="section-title">Contenus de la classe ${esc(n)}</div>${list.map(contentRow).join('') || '<p class="muted">Aucun contenu pour le moment.</p>'}
     ${importButton(`data-gid="${esc(g.groupId)}" data-n="${esc(n)}" data-mat="maths" data-label="${esc(teacherName(S.profile.teacher))} (enseignant)"`)}`;
 }
 function teacherClasseView() {
   const t = S.profile.teacher;
   return `${t.niveaux.map((n) => {
     const g = S.profile.teacherGroups?.[`${S.year}_${n}`];
-    return g ? `<div class="card"><h3>Groupe ${esc(n)}</h3><div class="code">${esc(g.code)}</div>
-        <p class="hint">Donnez ce code aux parents de la classe de ${esc(n)}. Ils entreront dans le groupe de votre classe.</p>
-        <button class="btn" data-a="teacherShare" data-n="${esc(n)}">📤 Envoyer le code</button>
+    return g ? `<div class="card"><h3>Classe de ${esc(n)}</h3>
+        <p class="hint">Les parents n'ont qu'à choisir votre nom dans l'application : rien à leur envoyer d'autre que le lien.</p>
+        <button class="btn" data-a="teacherShare" data-n="${esc(n)}">📤 Envoyer le lien de l'application</button>
         ${rosterBlock({ gid: g.groupId, niveau: n })}
         ${teacherContents(g, n)}</div>`
-      : `<div class="card"><h3>Groupe ${esc(n)}</h3><p class="muted">Pas encore ouvert pour l'année ${esc(S.year)}.</p>
-        ${ro() ? '' : `<button class="btn" data-a="teacherOpen" data-n="${esc(n)}" ${needsVerify() ? 'disabled' : ''}>Ouvrir le groupe ${esc(n)}</button>`}</div>`;
+      : `<div class="card"><h3>Classe de ${esc(n)}</h3><p class="muted">Pas encore ouverte pour l'année ${esc(S.year)}.</p>
+        ${ro() ? '' : `<button class="btn" data-a="teacherOpen" data-n="${esc(n)}" ${needsVerify() ? 'disabled' : ''}>Ouvrir ma classe de ${esc(n)}</button>`}</div>`;
   }).join('')}
     ${NIVEAUX.some((n) => !t.niveaux.includes(n)) ? `<form class="card" data-form="teacherAdd"><h3>Ajouter une classe</h3>
-      <p class="muted">Vous enseignez dans plusieurs classes ou plusieurs niveaux ? Ajoutez-les : chaque niveau a son groupe et son code.</p>
+      <p class="muted">Vous enseignez dans plusieurs classes ou plusieurs niveaux ? Ajoutez-les : chaque niveau a sa classe.</p>
       <div class="lvls">${NIVEAUX.filter((n) => !t.niveaux.includes(n)).map((n) => `<label><input type="checkbox" value="${n}"><span>${n}</span></label>`).join('')}</div>
       <p class="err" id="ta-err" hidden></p><button class="btn" type="submit">Ajouter</button></form>` : ''}`;
 }
@@ -352,13 +352,9 @@ function staffProfileView() {
 }
 
 /* ---------- année scolaire : première étape de la connexion ---------- */
-function yearList(name) {
-  return anneesDisponibles().map((y) => `<label class="chk yearopt"><input type="radio" name="${name}" value="${y}" ${y === S.year ? 'checked' : ''}> <b>${esc(y)}</b> ${y === curYear ? '· en cours' : '· consultation seule'}</label>`).join('');
-}
-function yearView() {
-  return `<div class="login"><img class="brand-logo" src="icon-v2-192.png" alt="" width="120" height="120">
-    <h1 class="plain">Année scolaire</h1><p class="tag">Choisissez l'année scolaire pour commencer.</p>
-    <div class="card">${yearList('yr')}<button class="btn" data-a="yearGo">Continuer</button></div></div>`;
+function yearBar() {
+  return `<div class="yearbar"><span class="yl">Année scolaire</span>
+    <div class="ychips">${anneesDisponibles().map((y) => `<button type="button" class="ychip ${y === S.year ? 'on' : ''}" data-a="yearPick" data-y="${y}"><b>${esc(y)}</b><small>${y === curYear ? 'en cours' : 'consultation'}</small></button>`).join('')}</div></div>`;
 }
 function roBanner() {
   return ro() ? `<div class="banner"><b>📚 Année ${esc(S.year)}</b><p>Vous consultez une année passée : lecture seule.</p><button class="btn small" data-a="yearBack">Revenir à ${esc(curYear)}</button></div>` : '';
@@ -378,6 +374,7 @@ function loginView() {
     <img class="brand-logo" src="icon-v2-192.png" alt="" width="132" height="132">
     <img class="wordmark" src="logo-texte.png" alt="Aide scolaire - École des Sablons">
     <p class="tag">Leçons, devoirs et exercices du CP au CM2,<br>avec un suivi pour chaque enfant.</p>
+    ${yearBar()}
     ${local ? `<div class="card soft"><b>Mode test</b><p class="muted">Firebase n'est pas encore configuré : tout est gardé sur cet appareil. Les connexions Google et mail s'activeront après la configuration.</p></div>
       <button class="btn" data-a="local">Essayer l'application</button>` : ''}
     ${S.fbDown ? '' : `<button class="btn google" data-a="google">
@@ -458,7 +455,7 @@ function childForm(c, first = false) {
     <input id="c-prenom" required maxlength="30" autocomplete="off" value="${esc(c?.prenom || '')}">
     <label for="c-init">3 premières lettres du nom de famille</label>
     <input id="c-init" required maxlength="3" autocomplete="off" style="text-transform:capitalize;max-width:110px" value="${esc(c?.initiale && c.initiale.length > 1 ? c.initiale : '')}">
-    <p class="hint">Ces lettres servent à ne pas confondre deux enfants de même prénom. Elles ne sont montrées qu'au premier parent inscrit pour le même enfant, quand vous demandez à rejoindre un groupe.</p>
+    <p class="hint">Ces lettres servent à ne pas confondre deux enfants de même prénom. Elles ne sont montrées qu'au premier parent inscrit pour le même enfant, quand vous choisissez une classe déjà ouverte.</p>
     <label for="c-nom">Nom de famille complet (facultatif)</label>
     <input id="c-nom" maxlength="40" autocomplete="off" value="${esc(c?.nomComplet || '')}">
     <label for="c-niveau">Niveau scolaire (année ${curYear})</label>
@@ -483,7 +480,7 @@ function shellView() {
     head = `<button class="back" data-a="back">← Retour</button><h1>${sub.emoji} ${esc(sub.nom)}</h1><p class="sub">${esc(c.prenom)} · ${esc(c.niveau)}</p>`;
     body = subjectView(sub, c);
   } else if (S.tab === 'home') {
-    head = `<h1>${hello} ${esc(c.prenom)} ${esc(c.avatar || '')}</h1><p class="sub">${esc(c.niveau)} · année ${esc(curYear)}</p>`;
+    head = `<h1>${hello} ${esc(c.prenom)} ${esc(c.avatar || '')}</h1><p class="sub">${esc(c.niveau)} · année ${esc(S.year)}</p>`;
     body = homeView(c);
   } else if (S.tab === 'devoirs') {
     head = `<h1>Devoirs</h1><p class="sub">${esc(c.prenom)} · ${esc(c.niveau)}</p>`;
@@ -606,7 +603,7 @@ function contentsBlock(sub, c) {
   return `<div class="section-title">Contenus de la classe</div>
     ${mine.map(contentRow).join('') || '<div class="card"><p class="muted">Aucun contenu pour ' + esc(c.niveau) + ' pour le moment.</p></div>'}
     ${others.length ? `<details class="card"><summary><b>Autres niveaux (${others.length})</b></summary>${others.map(contentRow).join('')}</details>` : ''}
-    ${gid ? importButton(`data-gid="${esc(gid)}" data-n="${esc(c.niveau)}" data-mat="${esc(sub.id)}" data-label="${esc(labelFor(c))}"`) : '<p class="hint">Rejoignez d\'abord le groupe de la classe (onglet Classe) pour ajouter des contenus.</p>'}`;
+    ${gid ? importButton(`data-gid="${esc(gid)}" data-n="${esc(c.niveau)}" data-mat="${esc(sub.id)}" data-label="${esc(labelFor(c))}"`) : '<p class="hint">Choisissez d\'abord la classe de l\'enfant (onglet Classe) pour ajouter des contenus.</p>'}`;
 }
 const ownKids = (gid) => S.children.filter((k) => k.classe && !k.classe.pending && k.classe.groupId === gid);
 function destBlock() {
@@ -791,7 +788,7 @@ function devoirsView() {
   if (!gid && !(Array.isArray(S.docs) && S.docs.some((d) => d.type === 'texte' && isHw(d)))) {
     if (S.docs === null) loadDocs();
     return `<div class="card empty"><div class="big">📝</div><h3>Les devoirs de ${esc(c.prenom)}</h3>
-      <p class="muted">Rejoignez le groupe de la classe (onglet Classe) pour retrouver ici les devoirs et évaluations partagés.</p></div>`;
+      <p class="muted">Choisissez la classe de l'enfant (onglet Classe) pour retrouver ici les devoirs et évaluations partagés.</p></div>`;
   }
   const all = contentsFor(c, gid).filter((x) => isHw(x) && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)));
   const todo = all.filter((x) => !(c.faits && c.faits[x.id])).sort(hwSort);
@@ -819,13 +816,12 @@ function createClassForm(c) {
   if (S.teachers === null) loadTeachers();
   const loaded = Array.isArray(S.teachers);
   const list = loaded ? S.teachers.filter((t) => (t.niveaux || []).includes(c.niveau)) : [];
-  const none = loaded && !list.length;
-  return `<form class="card" data-form="createClass"><h3>Créer le groupe de ${esc(c.prenom)}</h3>
-      <label for="g-ens">Enseignant(e)</label>
-      <select id="g-ens" ${loaded ? '' : 'disabled'}>${loaded ? `<option value="">–</option>${list.map((t) =>
+  return `<form class="card" data-form="createClass"><h3>La classe de ${esc(c.prenom)}</h3>
+      <label for="g-ens">Choix de l'enseignant(e)</label>
+      <select id="g-ens" ${loaded ? '' : 'disabled'}>${loaded ? `<option value="" selected>–</option>${list.map((t) =>
         `<option value="${esc(t.id)}">${esc(teacherName(t))} · ${esc(t.prenom)} (${esc((t.niveaux || []).join(', '))})</option>`).join('')}
-        <option value="__new" ${none ? 'selected' : ''}>Mon enseignant(e) n'est pas dans la liste</option>` : '<option>Chargement…</option>'}</select>
-      <div id="g-new" ${none ? '' : 'hidden'}>
+        <option value="__new">Mon enseignant(e) n'est pas dans la liste</option>` : '<option>Chargement…</option>'}</select>
+      <div id="g-new" hidden>
         <label for="t-genre">Genre</label>
         <select id="t-genre"><option value="">–</option><option>Monsieur</option><option>Madame</option></select>
         <label for="t-nom">Nom de famille</label>
@@ -834,17 +830,17 @@ function createClassForm(c) {
         <input id="t-prenom" maxlength="40" autocomplete="off">
         <label>Niveaux présents dans la classe</label>
         <div class="lvls">${NIVEAUX.map((n) => `<label><input type="checkbox" value="${n}" ${n === c.niveau ? 'checked disabled' : ''}><span>${n}</span></label>`).join('')}</div>
-        <p class="hint">Cochez tous les niveaux de la classe. Cet enseignant sera proposé aux autres parents.</p>
+        <p class="hint">Cochez tous les niveaux de la classe. Une seule fois : l'enseignant(e) sera ensuite proposé(e) à tous les parents.</p>
       </div>
-      <p class="hint">Niveau de ${esc(c.prenom)} : ${esc(c.niveau)} · année ${esc(curYear)}. Pour chaque enfant, le premier parent inscrit valide les demandes des autres parents du même enfant.</p>
+      <p class="hint">${esc(c.niveau)} · année ${esc(S.year)}</p>
       <p class="err" id="g-err" hidden></p>
-      <button class="btn" type="submit">Créer et obtenir le code</button></form>`;
+      <button class="btn" type="submit">Valider</button></form>`;
 }
 
 function verifyBanner() {
   const t = lastSent();
   return `<div class="banner"><b>✉️ Une dernière étape : confirmez votre adresse mail</b>
-    <p>Pour créer ou rejoindre un groupe de classe, votre adresse <b>${esc(S.user.email)}</b> doit être confirmée. Cela protège les groupes contre les faux comptes.</p>
+    <p>Pour choisir la classe de votre enfant, votre adresse <b>${esc(S.user.email)}</b> doit être confirmée. Cela protège les classes contre les faux comptes.</p>
     <p>${t ? `Dernier mail envoyé le ${esc(fmt(t))}. ` : 'Aucun mail envoyé pour l\'instant. '}<b>Regardez aussi dans vos spams (courriers indésirables).</b> Cliquez sur le lien du mail, puis revenez ici.</p>
     ${S.vErr ? `<p class="err">L'envoi a échoué : ${esc(S.vErr)}</p>` : ''}
     <div class="btns"><button class="btn small" data-a="verifyCheck">J'ai vérifié</button>
@@ -863,14 +859,9 @@ function classeView(c) {
   if (c.classe?.pending) return pendingView(c);
   if (c.classe) return memberView(c);
   if (S.join && S.join.childId === c.id) return joinAskView(c);
-  return `<div class="card soft"><b>Groupe de classe</b><p class="muted">Un groupe réunit les parents d'un même niveau avec le même enseignant. Les contenus ajoutés par l'un sont partagés avec les autres (uniquement le texte, jamais les photos ni les réponses des enfants). Vous ne voyez jamais la liste des enfants du groupe, et les autres parents ne voient jamais la vôtre.</p></div>
+  return `<div class="card soft"><b>Classe</b><p class="muted">Choisissez l'enseignant(e) de ${esc(c.prenom)} : vous retrouverez ici les leçons et devoirs de sa classe.</p></div>
     ${createClassForm(c)}
-    <form class="card" data-form="joinClass"><h3>Rejoindre avec un code</h3>
-      <label for="g-code">Code reçu d'un autre parent</label>
-      <input id="g-code" required maxlength="6" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px">
-      <p class="hint">Si ${esc(c.prenom)} n'est pas encore dans le groupe, vous entrez directement. Si un enfant porte déjà ce nom, on vous demande s'il s'agit du même enfant.</p>
-      ${S.error && S.errorFor === 'join' ? `<p class="err">${esc(S.error)}</p>` : ''}
-      <button class="btn" type="submit">Rejoindre</button></form>`;
+    ${S.error && S.errorFor === 'join' ? `<p class="err">${esc(S.error)}</p>` : ''}`;
 }
 
 // Un enfant porte déjà le même prénom + initiale : on demande s'il s'agit du même
@@ -887,7 +878,7 @@ function joinAskView(c) {
       <button class="btn ghost" type="button" data-a="joinCancel">Annuler</button></form>`;
   }
   return `<div class="card"><h3>Un enfant porte déjà ce nom</h3>
-    <p>Un enfant est déjà inscrit dans ce groupe sous « ${esc(tag)} ».</p>
+    <p>Un enfant est déjà inscrit dans cette classe sous « ${esc(tag)} ».</p>
     <p><b>S'agit-il de ${esc(c.prenom)}, ou d'un autre enfant ?</b></p>
     <button class="btn" data-a="joinSame">Oui, c'est le même enfant</button>
     <p class="hint">Le premier parent inscrit pour cet enfant devra accepter votre demande.</p>
@@ -903,7 +894,7 @@ async function startJoin(c, g, init) {
     try {
       const r = await B.joinNew(g.groupId, g.code, labelFor({ ...c, initiale: init }), key);
       await saveChild({ ...c, initiale: init, classe: r });
-      S.join = null; setError(''); render(); toast('Groupe rejoint ✅'); return;
+      S.join = null; setError(''); render(); toast('Classe enregistrée ✅'); return;
     } catch (err) {
       // quelqu'un vient d'inscrire cet enfant à l'instant : on pose la question
       if (err?.code !== 'permission-denied' || !(await B.kidExists(g.groupId, key))) throw err;
@@ -915,7 +906,7 @@ async function startJoin(c, g, init) {
 
 function pendingView(c) {
   return `<div class="card empty"><div class="big">⏳</div><h3>Demande envoyée</h3>
-    <p class="muted">Vous avez indiqué que ${esc(c.prenom)} est déjà inscrit dans ce groupe : le premier parent inscrit pour cet enfant doit accepter votre demande. Il verra la mention « ${esc(labelFor(c))} » et votre adresse mail partiellement masquée.</p>
+    <p class="muted">Vous avez indiqué que ${esc(c.prenom)} est déjà inscrit dans cette classe : le premier parent inscrit pour cet enfant doit accepter votre demande. Il verra la mention « ${esc(labelFor(c))} » et votre adresse mail partiellement masquée.</p>
     <button class="btn" data-a="checkJoin">Vérifier maintenant</button>
     <button class="btn ghost" data-a="cancelJoin">Annuler la demande</button></div>`;
 }
@@ -925,20 +916,21 @@ function memberView(c) {
   const info = S.groups[g.groupId];
   if (!info) loadGroup(g.groupId);
   const pending = info?.pending || [];
+  if (!S.codePub) S.codePub = {};
+  if (!S.codePub[g.groupId] && g.code) { S.codePub[g.groupId] = 1; B.publishClassCode?.({ niveau: g.niveau, annee: g.annee, teacherId: info?.teacherId || g.teacherId, code: g.code }); }
   return `<div class="card"><h3>${esc(groupLabel(g))}</h3>
       <p class="muted">Année ${esc(g.annee)}</p>
-      <div class="code">${esc(g.code)}</div>
-      <p class="hint">Donnez ce code aux autres parents de la même classe. Un parent qui inscrit un enfant nouveau dans le groupe entre directement. Pour un enfant déjà inscrit, la demande est acceptée par le premier parent inscrit pour lui.</p>
-      <button class="btn" data-a="shareCode">📤 Envoyer le code</button>
-      <button class="btn danger" data-a="leaveClass">Quitter ce groupe</button></div>
+      <p class="hint">Les autres parents de la classe n'ont qu'à choisir ${esc(g.enseignant)} dans l'application.</p>
+      ${shareButton()}
+      <button class="btn danger" data-a="leaveClass">Quitter cette classe</button></div>
     ${pending.length ? `<div class="card"><h3>Demandes pour ${esc(c.prenom)}</h3>
       ${pending.map((p) => `<div class="req"><b>${esc(p.label)}</b>
         <span class="muted">${esc(p.emailMasked || '')} · ${fmt(p.createdAt)}</span>
         <p class="hint" style="margin:4px 0">Ce parent dit être un parent de ${esc(c.prenom)}. Acceptez seulement si vous le connaissez.</p>
         <div class="btns"><button class="btn small" data-a="approve" data-g="${esc(g.groupId)}" data-u="${esc(p.uid)}">Accepter</button>
         <button class="btn small ghost" data-a="reject" data-g="${esc(g.groupId)}" data-u="${esc(p.uid)}">Refuser</button></div></div>`).join('')}</div>` : ''}
-    <div class="section-title">Historique du groupe</div>
-    <div class="card"><p class="muted">Les leçons et exercices ajoutés par les parents apparaîtront ici, avec la date et la mention du parent. La liste des enfants du groupe n'est jamais affichée.</p></div>`;
+    <div class="section-title">Historique de la classe</div>
+    <div class="card"><p class="muted">Les leçons et exercices ajoutés apparaîtront ici, avec la date et la mention du parent.</p></div>`;
 }
 
 async function loadGroup(gid) {
@@ -952,13 +944,13 @@ async function loadGroup(gid) {
 
 async function checkPending(c, silent) {
   const g = await B.checkJoin(c.classe.groupId);
-  if (!g) { if (!silent) toast('Toujours en attente d\'un parent du groupe.'); return; }
+  if (!g) { if (!silent) toast('Toujours en attente d\'un parent de la classe.'); return; }
   if (g.niveau !== c.niveau) {
     await B.leaveGroup(g.groupId); await saveChild({ ...c, classe: null }); render();
-    toast(`Ce groupe est en ${g.niveau}, alors que ${c.prenom} est en ${c.niveau}.`); return;
+    toast(`Cette classe est en ${g.niveau}, alors que ${c.prenom} est en ${c.niveau}.`); return;
   }
   await saveChild({ ...c, classe: g }); render(); toast('Demande acceptée ✅');
-  try { await B.addNotif({ ic: '✅', text: `Votre demande pour ${c.prenom} a été acceptée : vous êtes dans le groupe ${groupLabel(g)}.`, go: 'classe' }); S.events = await B.listNotifs(); paintBadges(); } catch { /* sans gravité */ }
+  try { await B.addNotif({ ic: '✅', text: `Votre demande pour ${c.prenom} a été acceptée : vous êtes dans la classe ${groupLabel(g)}.`, go: 'classe' }); S.events = await B.listNotifs(); paintBadges(); } catch { /* sans gravité */ }
 }
 
 /* ---------- profil ---------- */
@@ -977,7 +969,7 @@ function profilView() {
     <div class="section-title">Application</div>
     ${installButton()}${shareButton()}
     <div class="section-title">Compte</div>
-    <div class="card">${needsVerify() ? '<p class="muted">⚠️ Adresse mail pas encore confirmée : c\'est nécessaire pour les groupes de classe (voir l\'onglet Classe).</p>' : ''}<p class="muted">Connecté avec <b>${esc(S.user.email || 'mode test')}</b>${B.mode === 'local' ? ' (mode test sur cet appareil)' : ''}.<br>Plusieurs enfants peuvent partager la même adresse, chacun garde son historique, et tout se retrouve sur vos autres appareils.</p>
+    <div class="card">${needsVerify() ? '<p class="muted">⚠️ Adresse mail pas encore confirmée : c\'est nécessaire pour choisir la classe (voir l\'onglet Classe).</p>' : ''}<p class="muted">Connecté avec <b>${esc(S.user.email || 'mode test')}</b>${B.mode === 'local' ? ' (mode test sur cet appareil)' : ''}.<br>Plusieurs enfants peuvent partager la même adresse, chacun garde son historique, et tout se retrouve sur vos autres appareils.</p>
       <button class="btn ghost" data-a="logout">Se déconnecter</button></div>
     <p class="hint" style="text-align:center">Aide scolaire · École des Sablons · étape 1</p>`;
 }
@@ -1002,7 +994,7 @@ function modalView() {
         <div class="grow">${esc(n.text)}<span class="muted">${esc(fmt(n.at))}</span></div></div>`).join('')}` : ''}
       ${!acts.length && !news.length ? '<p class="muted" style="margin:14px 0">Rien de nouveau pour le moment.</p>' : ''}`;
   } else if (m.type === 'year') {
-    inner = `<h2>Année scolaire</h2><div style="margin:10px 0 14px">${yearList('yr2')}</div><button class="btn" data-a="yearApply">Valider</button>`;
+    inner = `<h2>Année scolaire</h2><p class="muted">Toute l'application suit l'année choisie : enfants, classes, leçons et devoirs.</p>${yearBar()}`;
   } else if (m.type === 'import') {
     inner = m.stage === 'read'
       ? `<h2>Lecture en cours…</h2><p class="muted" id="imp-step" style="margin:10px 0">Préparation…</p><p class="big-pct" id="imp-pct"></p><p class="hint">La première lecture d'un PDF ou d'une photo peut prendre un moment (connexion nécessaire).</p>`
@@ -1087,9 +1079,8 @@ const actions = {
     else toast('Adresse vérifiée ✅');
   },
   async verifyResend() { await sendVerify(); },
-  yearGo() { const v = document.querySelector('input[name=yr]:checked')?.value || curYear; S.year = v; localStorage.setItem('mc_year', v); S.yearOk = true; render(); },
+  yearPick(t) { S.year = t.dataset.y; localStorage.setItem('mc_year', S.year); S.modal = null; S.tab = 'home'; S.subject = null; S.tg = null; render(); },
   yearChange() { S.modal = { type: 'year' }; render(); },
-  yearApply() { const v = document.querySelector('input[name=yr2]:checked')?.value || S.year; S.year = v; localStorage.setItem('mc_year', v); S.modal = null; S.tab = 'home'; S.subject = null; render(); },
   yearBack() { S.year = curYear; localStorage.setItem('mc_year', curYear); S.tab = 'home'; S.subject = null; render(); },
   hwWrite(t) { startWrite(importCtx(t.dataset)); },
   async hwDone(t) {
@@ -1150,11 +1141,11 @@ const actions = {
     const tc = S.profile.teacher; const n = t.dataset.n;
     const g = await B.openTeacherGroup({ teacher: tc, niveau: n, annee: curYear, label: `${teacherName(tc)} (enseignant)` });
     const teacherGroups = { ...(S.profile.teacherGroups || {}), [`${curYear}_${n}`]: { groupId: g.groupId, code: g.code } };
-    await B.saveProfile({ teacherGroups }); S.profile = { ...S.profile, teacherGroups }; render(); toast(`Groupe ${n} ouvert ✅`);
+    await B.saveProfile({ teacherGroups }); S.profile = { ...S.profile, teacherGroups }; render(); toast(`Classe de ${n} ouverte ✅`);
   },
   async teacherShare(t) {
     const g = S.profile.teacherGroups?.[`${curYear}_${t.dataset.n}`]; if (!g) return;
-    const text = `Rejoignez la classe de ${teacherName(S.profile.teacher)} (${t.dataset.n}) dans l'application Aide scolaire - École des Sablons avec le code : ${g.code}`;
+    const text = `Retrouvez les leçons et devoirs de la classe de ${teacherName(S.profile.teacher)} (${t.dataset.n}) dans l'application Aide scolaire - École des Sablons : ${SHARE_URL}`;
     await shareOrCopy({ title: 'Aide scolaire - École des Sablons', text }, text);
   },
   async notifs() {
@@ -1193,7 +1184,7 @@ const actions = {
     render();
   },
   async leaveClass() {
-    const c = active(); if (!c.classe || !confirm('Quitter ce groupe de classe ?')) return;
+    const c = active(); if (!c.classe || !confirm('Quitter cette classe ?')) return;
     const gid = c.classe.groupId;
     await saveChild({ ...c, classe: null }); await leaveGroupIfUnused(gid, c.id); render();
   },
@@ -1214,11 +1205,6 @@ const actions = {
   },
   async approve(t) { await B.approve(t.dataset.g, t.dataset.u); await loadGroup(t.dataset.g); toast('Parent accepté ✅'); },
   async reject(t) { await B.reject(t.dataset.g, t.dataset.u); await loadGroup(t.dataset.g); toast('Demande refusée'); },
-  async shareCode() {
-    const c = active(); const g = c.classe;
-    const text = `Rejoins notre classe (${groupLabel(g)}) dans l'application Aide scolaire - École des Sablons avec le code : ${g.code}`;
-    await shareOrCopy({ title: 'Aide scolaire - École des Sablons', text }, text);
-  },
   async install() {
     if (deferredPrompt) {
       deferredPrompt.prompt();
@@ -1376,7 +1362,7 @@ $app.addEventListener('submit', async (e) => {
       const c = active();
       const fail = (m) => { const e = f.querySelector('#g-err'); e.textContent = m; e.hidden = false; };
       const sel = f.querySelector('#g-ens').value;
-      if (!sel) return fail('Choisissez votre enseignant(e) dans la liste.');
+      if (!sel) return fail('Choisissez l\'enseignant(e) dans la liste.');
       try {
         let teacher;
         if (sel === '__new') {
@@ -1391,8 +1377,10 @@ $app.addEventListener('submit', async (e) => {
           teacher = await B.registerTeacher({ genre, nom, prenom, niveaux });
           S.teachers = null;
         } else teacher = S.teachers.find((t) => t.id === sel);
-        const g = await B.createGroup({ niveau: c.niveau, teacher, annee: curYear, label: labelFor(c), childKey: childKeyOf(c) });
-        await saveChild({ ...c, classe: g }); setError(''); render(); toast('Groupe créé ✅');
+        const found = await B.findClass({ niveau: c.niveau, teacher, annee: S.year });
+        if (found) { await startJoin(c, found, c.initiale); return; }
+        const g = await B.createGroup({ niveau: c.niveau, teacher, annee: S.year, label: labelFor(c), childKey: childKeyOf(c) });
+        await saveChild({ ...c, classe: g }); setError(''); render(); toast('Classe enregistrée ✅');
       } catch (err) { fail(frError(err)); }
     } else if (kind === 'teacherSetup') {
       const fail = (m) => { const e = f.querySelector('#ts-err'); e.textContent = m; e.hidden = false; };
@@ -1418,13 +1406,6 @@ $app.addEventListener('submit', async (e) => {
         const teacher = { ...tc, niveaux: NIVEAUX.filter((n) => t.niveaux.includes(n) || tc.niveaux.includes(n)) };
         await B.saveProfile({ teacher }); S.profile = { ...S.profile, teacher }; toast('Classe ajoutée'); render();
       } catch (err) { const e = f.querySelector('#ta-err'); e.textContent = frError(err); e.hidden = false; }
-    } else if (kind === 'joinClass') {
-      const c = active();
-      try {
-        const g = await B.findGroup(f.querySelector('#g-code').value);
-        if (g.niveau && g.niveau !== c.niveau) throw new Error(`Ce groupe est en ${g.niveau}, alors que ${c.prenom} est en ${c.niveau}.`);
-        await startJoin(c, g, c.initiale);
-      } catch (err) { setError(frError(err), 'join'); render(); }
     } else if (kind === 'joinLetters') {
       const c = active(); const j = S.join; if (!j) return;
       const letters = f.querySelector('#g-let').value.trim().replace(/[^\p{L}]/gu, '');
