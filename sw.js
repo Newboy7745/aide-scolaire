@@ -1,7 +1,7 @@
 // Service worker : permet l'installation et l'ouverture hors connexion
-const V = 'aide-scolaire-v6';
+const V = 'aide-scolaire-v7';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'backend.js',
-  'firebase-config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'logo-texte.png', 'apple-touch-icon.png'];
+  'firebase-config.js', 'manifest.json', 'icon-v2-192.png', 'icon-v2-512.png', 'logo-texte.png', 'apple-touch-icon-v2.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

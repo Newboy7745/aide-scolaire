@@ -90,7 +90,7 @@ function shareButton() {
 function loginView() {
   const local = !configured;
   return `<div class="login">
-    <img class="brand-logo" src="icon-192.png" alt="" width="132" height="132">
+    <img class="brand-logo" src="icon-v2-192.png" alt="" width="132" height="132">
     <img class="wordmark" src="logo-texte.png" alt="Aide scolaire - École des Sablons">
     <p class="tag">Leçons, devoirs et exercices du CP au CM2,<br>avec un suivi pour chaque enfant.</p>
     ${local ? `<div class="card soft"><b>Mode test</b><p class="muted">Firebase n'est pas encore configuré : tout est gardé sur cet appareil. Les connexions Google et mail s'activeront après la configuration.</p></div>
@@ -142,7 +142,7 @@ function roleForm(p, modal = false) {
 }
 function roleView() {
   return `<div class="login">
-    <img class="brand-logo" src="icon-192.png" alt="" width="96" height="96">
+    <img class="brand-logo" src="icon-v2-192.png" alt="" width="96" height="96">
     <h1 class="plain">Bienvenue !</h1>
     <p class="tag">Pour commencer : qui êtes-vous pour l'enfant ?</p>
     ${roleForm(S.profile)}
@@ -153,7 +153,7 @@ function roleView() {
 /* ---------- premier enfant ---------- */
 function welcomeView() {
   return `<div class="login">
-    <img class="brand-logo" src="icon-192.png" alt="" width="96" height="96">
+    <img class="brand-logo" src="icon-v2-192.png" alt="" width="96" height="96">
     <h1 class="plain">Votre enfant</h1>
     <p class="tag">Ajoutez votre premier enfant pour personnaliser l'application.</p>
     ${childForm(null, true)}
