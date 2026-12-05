@@ -271,3 +271,23 @@ details.card summary { cursor: pointer; }
 .prep h3 { margin: 8px 0; color: var(--navy); }
 .lessonbtn { text-align: left; margin: 6px 0; overflow-wrap: anywhere; }
 .back.inmodal { background: none; border: 0; color: var(--navy); font-weight: 700; padding: 0 0 8px; }
+
+/* opérations posées */
+.pg { --cw: clamp(26px, calc((100vw - 96px) / var(--n)), 44px); margin: 14px auto 6px; width: max-content; max-width: 100%; font-variant-numeric: tabular-nums; }
+.pr { display: grid; grid-template-columns: repeat(var(--n), var(--cw)); }
+.pc { height: calc(var(--cw) * 1.08); display: flex; align-items: center; justify-content: center; font-size: calc(var(--cw) * .62); font-weight: 700; color: var(--navy); box-sizing: border-box; background: transparent; border: 0; padding: 0; min-width: 0; }
+.pc.sg { color: var(--muted); }
+.pc.ln { border-top: 3px solid var(--navy); }
+.pc.bar { border-left: 3px solid var(--navy); }
+.pc.under { border-bottom: 3px solid var(--navy); }
+.pc.dn { color: #9aa9bf; }
+input.pc.in { background: #fff; border: 2px solid #C9D6EA; border-radius: 8px; text-align: center; margin: 2px; width: calc(var(--cw) - 4px); height: calc(var(--cw) * 1.08 - 4px); outline: none; font-family: inherit; }
+input.pc.in:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(255,190,0,.3); }
+input.pc.in.ln { border-top: 3px solid var(--navy); }
+.pr.cr .pc { height: calc(var(--cw) * .8); }
+input.pc.in.sm { font-size: calc(var(--cw) * .38); height: calc(var(--cw) * .7); border-color: #E4C9A8; background: #FFF9EE; color: #B26A00; }
+.pc.sm { font-size: calc(var(--cw) * .38); }
+.pc.ok { color: #1B7A43; background: #E4F6EA; border-radius: 6px; }
+.pc.ko { color: #B42323; background: #FDE8E8; border-radius: 6px; position: relative; }
+.pc.ko s { position: absolute; top: 0; right: 2px; font-size: .45em; color: #8a8a8a; }
+.pc.sol { color: #7a8aa3; font-weight: 600; }

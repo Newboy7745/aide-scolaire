@@ -2,6 +2,7 @@ import { CFG, configured, SHARE_URL, shareConfigured, TEACHER_DOMAIN, ADMIN_HASH
 import { readFiles, textToHtml, analyse, aiRead, canAi } from './import.js';
 import { makeSerie, checkAnswer, showAnswer, seriesPour } from './exercises.js';
 import { generate, genCount, genCountText } from './gen.js';
+import { parseOp, poseUseful, buildModel, renderModel, readVals, answerFrom, complete } from './pose.js';
 import { listDocs, putDoc, getDoc, delDoc, describeFile } from './docs.js';
 import { NIVEAUX, SUBJECTS, AVATARS, anneeScolaire, anneesDisponibles, niveauSuivant, domainesPour } from './data.js';
 import { createBackend, kidKey } from './backend.js';
@@ -163,7 +164,7 @@ function render() {
   if (isStaff()) { $app.innerHTML = S.profile.role === 'enseignant' && !S.profile.teacher ? teacherSetupView() : staffShell(); return; }
   if (ro() && !kidsFor().length) { $app.innerHTML = roEmptyView(); return; }
   if (!S.children.length) { $app.innerHTML = welcomeView(); return; }
-  if (S.play) { $app.innerHTML = playView() + modalView(); document.getElementById('pa')?.focus(); return; }
+  if (S.play) { $app.innerHTML = playView() + modalView(); (document.getElementById('pa') || document.querySelector('input.in[data-seq="1"]'))?.focus(); return; }
   $app.innerHTML = shellView();
 }
 
@@ -758,6 +759,10 @@ function findContent(id) {
 }
 
 /* ---------- lecteur d'exercices : on peut quitter et reprendre plus tard ---------- */
+// Opération à poser pour une question (si la question en est une)
+const opOf = (it) => (it.type === 'pose' ? { op: it.op, x: it.x, y: it.y, r: it.r } : it.type === 'num' ? parseOp(it.q) : null);
+const gridOf = (it) => { const o = opOf(it); return o && (it.type === 'pose' || (!S.direct && poseUseful(o))) ? buildModel(o) : null; };
+const fmtAns = (it, v) => (it.type === 'pose' && String(v).includes(';') ? `${v.split(';')[0]}, reste ${v.split(';')[1] || '?'}` : v);
 function playView() {
   const P = S.play; const c = S.children.find((k) => k.id === P.childId); const it = P.items[P.i];
   const total = P.items.length; const finished = P.i >= total; const ev = P.mode === 'eval';
@@ -766,19 +771,23 @@ function playView() {
   const bar = `<div class="bar"><i style="width:${Math.round((Math.min(P.i + (P.fb ? 1 : 0), total) / total) * 100)}%"></i></div>`;
   if (finished) {
     const ok = P.answers.filter((a) => a.ok).length; const note = Math.round((ok / total) * 40) / 2;
-    const wrong = P.answers.map((a, k) => (a.ok ? '' : `<div class="corr"><b>${k + 1}.</b> ${esc(P.items[k].q.replace(/\n/g, ' '))}<br>Ta réponse : <span class="red"><s>${esc(a.v || '—')}</s></span> → <b>${esc(showAnswer(P.items[k]))}</b>${P.items[k].expl ? `<br><span class="muted">${esc(P.items[k].expl)}</span>` : ''}</div>`)).join('');
+    const wrong = P.answers.map((a, k) => (a.ok ? '' : `<div class="corr"><b>${k + 1}.</b> ${esc(P.items[k].q.replace(/\n/g, ' '))}<br>Ta réponse : <span class="red"><s>${esc(fmtAns(P.items[k], a.v) || '—')}</s></span> → <b>${esc(showAnswer(P.items[k]))}</b>${(() => { const g = a.vals && gridOf(P.items[k]); return g ? renderModel(g, a.vals, 'check') : ''; })()}${P.items[k].expl ? `<br><span class="muted">${esc(P.items[k].expl)}</span>` : ''}</div>`)).join('');
     return `${head}<main class="main">${bar}<div class="card empty"><div class="big">${ok / total >= 0.8 ? '🏆' : ok / total >= 0.5 ? '👏' : '💪'}</div>
       <h3>${ev ? `Note : ${note} / 20` : `${ok} / ${total}`}</h3><p class="muted">${ok} bonne${ok > 1 ? 's' : ''} réponse${ok > 1 ? 's' : ''} sur ${total}${ev ? ' · enregistré avec la date et le parent' : ''}.</p>
       ${ok === total ? '<p class="muted">Aucune faute, bravo !</p>' : ''}</div>
       ${wrong ? `<div class="section-title">À corriger</div>${wrong}` : ''}
       <button class="btn" data-a="playAgain">${ev ? 'Refaire une évaluation' : 'Rejouer avec de nouvelles questions'}</button><button class="btn ghost" data-a="playQuit">Retour</button></main>`;
   }
-  const fb = !ev && P.fb ? `<p class="fb ${P.fb.ok ? 'ok' : 'ko'}">${P.fb.ok ? '✅ Bravo !' : `❌ Pas tout à fait. La bonne réponse : <b>${esc(showAnswer(it))}</b>`}</p>${!P.fb.ok && it.expl ? `<p class="muted">${esc(it.expl)}</p>` : ''}
+  const grid = gridOf(it);
+  const fb = !ev && P.fb ? `${grid && P.fb.vals ? renderModel(grid, P.fb.vals, 'check') : ''}<p class="fb ${P.fb.ok ? 'ok' : 'ko'}">${P.fb.ok ? '✅ Bravo !' : `❌ Pas tout à fait. La bonne réponse : <b>${esc(showAnswer(it))}</b>`}</p>${!P.fb.ok && it.expl ? `<p class="muted">${esc(it.expl)}</p>` : ''}
     <button class="btn" data-a="playNext" autofocus>${P.i + 1 >= total ? 'Voir mon résultat' : 'Question suivante'}</button>` : '';
-  const input = P.fb && !ev ? '' : it.type === 'cmp'
+  const poseToggle = opOf(it) && it.type !== 'pose' && poseUseful(opOf(it)) && !(P.fb && !ev) ? `<button type="button" class="btn small ghost" data-a="playDirect">${S.direct ? '🧮 Poser le calcul' : '⌨️ Écrire seulement le résultat'}</button>` : '';
+  const input = P.fb && !ev ? '' : grid
+    ? `<form data-form="playAnswer">${renderModel(grid, P.vals || {}, 'edit')}<p class="hint">Écris un chiffre par case, en commençant par les unités. Les petites cases servent aux retenues.</p><button class="btn" type="submit">Valider</button></form>${poseToggle}`
+    : it.type === 'cmp'
     ? `<div class="cmpbtns">${['<', '=', '>'].map((v) => `<button class="btn" data-a="playCmp" data-v="${v}">${v}</button>`).join('')}</div><p class="hint">Choisis : plus petit (<), égal (=) ou plus grand (>).</p>`
     : it.type === 'qcm' ? `<div class="opts">${it.opts.map((o, k) => `<button class="btn ghost" data-a="playOpt" data-k="${k}">${esc(o)}</button>`).join('')}</div>`
-    : `<form data-form="playAnswer"><input id="pa" ${it.type === 'text' ? 'autocapitalize="none" spellcheck="false"' : 'inputmode="numeric"'} autocomplete="off" autofocus placeholder="Ta réponse"><button class="btn" type="submit">Valider</button></form>`;
+    : `<form data-form="playAnswer"><input id="pa" ${it.type === 'text' ? 'autocapitalize="none" spellcheck="false"' : 'inputmode="numeric"'} autocomplete="off" autofocus placeholder="Ta réponse"><button class="btn" type="submit">Valider</button></form>${poseToggle}`;
   return `${head}<main class="main">${bar}<div class="card qcard"><p class="q" style="white-space:pre-line">${esc(it.q)}</p>${input}${fb}</div></main>`;
 }
 async function playSave(done) {
@@ -1151,12 +1160,12 @@ function askConfirm({ title, text, ok = 'Valider' }) {
   return new Promise((resolve) => { S.modal = { type: 'confirm', title, text, ok, resolve }; render(); });
 }
 
-async function playAnswer(raw) {
+async function playAnswer(raw, vals) {
   const P = S.play; if (!P || P.fb) return;
-  const it = P.items[P.i]; const ok = checkAnswer(it, raw);
-  P.answers.push({ v: String(raw).trim(), ok });
+  const it = P.items[P.i]; const ok = checkAnswer(it, raw); P.vals = null;
+  P.answers.push({ v: String(raw).trim(), ok, ...(vals ? { vals } : {}) });
   if (P.mode === 'eval') { P.i += 1; const fin = P.i >= P.items.length; render(); await playSave(fin); return; }
-  P.fb = { ok }; render(); await playSave(false);
+  P.fb = { ok, vals }; render(); await playSave(false);
 }
 
 /* ================================================================ actions */
@@ -1283,6 +1292,7 @@ const actions = {
   playQuit() { S.play = null; render(); },
   playAgain() { const P = S.play; S.play = null; if (P.src) actions.genStart({ dataset: P.src }); else actions.playStart({ dataset: { id: P.serie } }); },
   async playNext() { S.play.i += 1; S.play.fb = null; const fin = S.play.i >= S.play.items.length; render(); if (fin) await playSave(true); },
+  playDirect() { S.direct = !S.direct; if (S.play) S.play.vals = null; render(); },
   async playCmp(t) { await playAnswer(t.dataset.v); },
   async playOpt(t) { const it = S.play.items[S.play.i]; await playAnswer(it.opts[Number(t.dataset.k)]); },
   async docOpen(t) {
@@ -1406,7 +1416,7 @@ function frError(e) {
 }
 
 /* ---------- événements ---------- */
-const RO_BLOCKED = new Set(['addChild', 'editChild', 'delChild', 'playStart', 'playAgain', 'yearUp', 'yearStay', 'leaveClass', 'teacherOpen', 'docDone', 'docDel', 'contentDel', 'joinSame', 'joinOther', 'approve', 'reject', 'cancelJoin', 'hwDone', 'hwWrite', 'genStart']);
+const RO_BLOCKED = new Set(['addChild', 'editChild', 'delChild', 'playStart', 'playAgain', 'yearUp', 'yearStay', 'leaveClass', 'teacherOpen', 'docDone', 'docDel', 'contentDel', 'joinSame', 'joinOther', 'approve', 'reject', 'cancelJoin', 'hwDone', 'hwWrite', 'genStart', 'playDirect']);
 $app.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-a]');
   if (!t) return;
@@ -1431,6 +1441,18 @@ async function importFiles(files) {
   S.docs = null; toast(`${n} document${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}`); render();
 }
 
+// Cases des opérations posées : un chiffre par case, passage automatique à la suivante (les unités d'abord)
+$app.addEventListener('input', (e) => {
+  const t = e.target; if (!t.matches?.('input.in[data-id]')) return;
+  t.value = t.value.replace(/\D/g, '').slice(-1);
+  if (S.play) { S.play.vals = { ...(S.play.vals || {}), [t.dataset.id]: t.value }; }
+  const n = Number(t.dataset.seq || 0);
+  if (t.value && n > 0) { const nx = $app.querySelector(`input.in[data-seq="${n + 1}"]`); if (nx) nx.focus(); else $app.querySelector('form[data-form=playAnswer] button[type=submit]')?.focus(); }
+});
+$app.addEventListener('keydown', (e) => {
+  const t = e.target; if (e.key !== 'Backspace' || !t.matches?.('input.in[data-id]') || t.value) return;
+  const n = Number(t.dataset.seq || 0); if (n > 1) { const pv = $app.querySelector(`input.in[data-seq="${n - 1}"]`); if (pv) { e.preventDefault(); pv.focus(); pv.select?.(); } }
+});
 $app.addEventListener('change', async (e) => {
   if (e.target.classList?.contains('impfile')) {
     const d = e.target.dataset; const files = [...e.target.files]; e.target.value = '';
@@ -1526,6 +1548,11 @@ $app.addEventListener('submit', async (e) => {
       if (!ok) { S.modal = { type: 'import', stage: 'review' }; render(); return; }
       await saveImport();
     } else if (kind === 'playAnswer') {
+      if (f.querySelector('.pg')) {
+        const it = S.play.items[S.play.i]; const g = gridOf(it); const vals = readVals(f);
+        if (!g || !complete(g, vals)) { toast('Remplis toutes les cases des chiffres du résultat.'); return; }
+        await playAnswer(answerFrom(g, vals), vals); return;
+      }
       const v = f.querySelector('#pa').value; if (!v.trim()) return;
       await playAnswer(v);
     } else if (kind === 'createClass') {
