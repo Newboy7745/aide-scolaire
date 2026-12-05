@@ -249,3 +249,25 @@ details.card summary { cursor: pointer; }
 .corr { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: #FFF6F6; border-left: 4px solid #D64545; font-size: 14px; }
 .corr.good { background: #F2FBF5; border-color: #2E9E5B; }
 .corr .red { color: #C23030; font-weight: 700; }
+
+/* calendrier des devoirs + préparation */
+.seg { display: flex; gap: 6px; margin: 4px 0 10px; background: #EEF3FB; padding: 4px; border-radius: 14px; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 9px 6px; border-radius: 10px; font-weight: 700; color: #35537a; font-size: 14px; }
+.seg button.on { background: #fff; color: var(--navy); box-shadow: 0 1px 4px rgba(10,58,107,.18); }
+.cal { padding: 12px; }
+.calhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; text-transform: capitalize; color: var(--navy); }
+.calhead .btn { width: 44px; margin: 0; padding: 6px 0; }
+.calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cw { text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); padding: 2px 0; }
+.cd { border: 1px solid #E3EAF5; background: #fff; border-radius: 10px; min-height: 48px; padding: 4px 0; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--navy); font-size: 14px; }
+.cd.off { border: 0; background: transparent; }
+.cd.today { border-color: var(--gold); }
+.cd.sel { background: var(--navy); color: #fff; }
+.dots { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; min-height: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: #D9A400; }
+.dot.late { background: #D13434; } .dot.ok { background: #2E9E5B; } .dot.ev { border-radius: 2px; }
+.legend { font-size: 12px; color: var(--muted); margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.prep { margin: 16px 0 6px; padding-top: 6px; border-top: 1px solid #E3EAF5; }
+.prep h3 { margin: 8px 0; color: var(--navy); }
+.lessonbtn { text-align: left; margin: 6px 0; overflow-wrap: anywhere; }
+.back.inmodal { background: none; border: 0; color: var(--navy); font-weight: 700; padding: 0 0 8px; }

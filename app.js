@@ -633,6 +633,7 @@ function teacherDest() {
       ${roster.map((r) => `<div class="section-title">${esc(r.niveau)}</div>${r.kids.length ? r.kids.map((k) => `<label class="chk"><input type="checkbox" name="tkid" value="${esc(r.gid + '|' + k.key)}" ${v.pick.includes(r.gid + '|' + k.key) ? 'checked' : ''}> ${esc(k.name)}</label>`).join('') : '<p class="muted">Aucun élève inscrit pour le moment.</p>'}`).join('') || '<p class="muted">Aucun élève pour le moment.</p>'}
       <p class="hint">Les parents de chaque élève coché (les deux parents) verront ce contenu, personne d'autre.</p></details>`;
 }
+const lessonPool = () => { const c = active(); if (!c || !IMP || IMP.ctx.teacher) return []; return contentsFor(c, classGid(c)).filter((k) => !isHw(k) && !k.priv); };
 function importForm() {
   const v = IMP.vals; const ctx = IMP.ctx;
   const top = Math.max(NIVEAUX.indexOf(ctx.niveau), ...v.niveaux.map((n) => NIVEAUX.indexOf(n)));
@@ -644,6 +645,9 @@ function importForm() {
       <label for="i-title">Titre</label><input id="i-title" maxlength="120" value="${esc(v.title)}">
       <label for="i-kind">Type</label><select id="i-kind">${KINDS.map(([k, , l]) => `<option value="${k}" ${v.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <div id="i-pour-wrap" ${isHw(v) ? '' : 'hidden'}><label for="i-pour">Pour le (facultatif)</label><input type="date" id="i-pour" value="${esc(v.pour || '')}"></div>
+      <div id="i-liens-wrap" ${isHw(v) && lessonPool().length ? '' : 'hidden'}><label>Leçon(s) à réviser (facultatif)</label>
+        <div class="lvls">${lessonPool().map((k) => `<label class="chk"><input type="checkbox" name="lien" value="${esc(k.id)}" ${(v.liens || []).includes(k.id) ? 'checked' : ''}> ${esc(k.title)}</label>`).join('')}</div>
+        <p class="hint">Sinon, l'application relie toute seule les leçons citées dans le devoir.</p></div>
       <label for="i-mat">Matière</label><select id="i-mat">${SUBJECTS.map((x) => `<option value="${x.id}" ${v.matiere === x.id ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}</select>
       <label for="i-dom">Domaine</label><select id="i-dom"><option value="">–</option>${doms.map((d) => `<option ${v.domaine === d.nom ? 'selected' : ''}>${esc(d.nom)}</option>`).join('')}</select>
       <label>Niveaux concernés</label>
@@ -663,7 +667,7 @@ function collectImport(f) {
   const v = IMP.vals; const q = (x) => f.querySelector(x);
   v.title = q('#i-title').value.trim(); v.kind = q('#i-kind').value; v.matiere = q('#i-mat').value; v.domaine = q('#i-dom').value;
   v.niveaux = [...f.querySelectorAll('.lvls input:checked')].map((x) => x.value); v.precision = q('#i-prec').value.trim(); v.text = q('#i-text').value;
-  v.pour = q('#i-pour')?.value || ''; v.withPages = !!q('#i-pages')?.checked; v.dest = q('input[name=dest]:checked')?.value || (IMP.ctx.gid ? 'classe' : 'moi');
+  v.liens = [...f.querySelectorAll('input[name=lien]:checked')].map((x) => x.value); v.pour = q('#i-pour')?.value || ''; v.withPages = !!q('#i-pages')?.checked; v.dest = q('input[name=dest]:checked')?.value || (IMP.ctx.gid ? 'classe' : 'moi');
   v.kidsOwn = [...f.querySelectorAll('input[name=kidown]:checked')].map((x) => x.value);
   if (IMP.ctx.teacher) { v.groupsAll = [...f.querySelectorAll('input[name=tgrp]:checked')].map((x) => x.value); v.pick = [...f.querySelectorAll('input[name=tkid]:checked')].map((x) => x.value); }
 }
@@ -712,7 +716,7 @@ async function startImport(files, ctx) {
 }
 async function saveImport() {
   const v = IMP.vals; const ctx = IMP.ctx; const pages = v.withPages ? IMP.pages : [];
-  const item = { title: v.title.slice(0, 120), kind: v.kind, matiere: v.matiere, domaine: v.domaine, niveaux: v.niveaux, precision: v.precision.slice(0, 160), pour: (v.kind === 'devoir' || v.kind === 'eval') ? v.pour : '', text: v.text.slice(0, 59000), fromTeacher: isStaff() };
+  const item = { title: v.title.slice(0, 120), kind: v.kind, matiere: v.matiere, domaine: v.domaine, niveaux: v.niveaux, precision: v.precision.slice(0, 160), pour: (v.kind === 'devoir' || v.kind === 'eval') ? v.pour : '', liens: (v.kind === 'devoir' || v.kind === 'eval') ? (v.liens || []).slice(0, 10) : [], text: v.text.slice(0, 59000), fromTeacher: isStaff() };
   const ownSel = () => { const own = ownKids(ctx.gid); const sel = own.length > 1 ? own.filter((k) => v.kidsOwn.includes(k.id)) : own; return sel.map((k) => ({ key: childKeyOf(k), label: childTag(k) })); };
   if (ctx.teacher || v.dest === 'classe' || v.dest === 'kids') {
     // Liste des envois : [identifiant du groupe, public]
@@ -792,9 +796,42 @@ function subjectText(c, matiere) {
   const gid = classGid(c);
   return contentsFor(c, gid).filter((x) => x.matiere === matiere && x.kind !== 'devoir' && x.kind !== 'eval' && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau))).map((x) => x.text || '').join('\n');
 }
+const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Leçons liées à un devoir : choisies à la main (x.liens) ou repérées dans le texte (« CALC5 », « dictée 11 », titre de la leçon…)
+function linkedLessons(x, c) {
+  const gid = classGid(c);
+  const pool = contentsFor(c, gid).filter((k) => k.id !== x.id && !isHw(k) && (!(k.niveaux || []).length || k.niveaux.includes(c.niveau)));
+  const manual = new Set(x.liens || []);
+  const hay = norm(`${x.title} ${x.precision || ''} ${x.text || ''}`);
+  const tokens = new Set();
+  for (const m of hay.matchAll(/\b([a-z]{3,6})\s?(\d{1,2})\b/g)) tokens.add(m[1] + m[2]);
+  for (const m of hay.matchAll(/\b(dictee|lecon|poesie|texte|chapitre|module|etape|seance)\s*(?:n°|no)?\s*(\d{1,2})\b/g)) tokens.add(m[1] + m[2]);
+  const hit = (k) => {
+    if (manual.has(k.id)) return true;
+    const t = norm(`${k.title} ${k.precision || ''}`); const tn = t.replace(/\s+/g, '');
+    if ([...tokens].some((tk) => tn.includes(tk))) return true;
+    const words = [...new Set(t.match(/[a-z]{5,}/g) || [])];
+    return words.length > 0 && words.filter((w) => hay.includes(w)).length >= Math.min(2, words.length) && words.length >= 2;
+  };
+  return pool.filter(hit);
+}
+const linkedIds = (x, c) => linkedLessons(x, c).map((k) => k.id);
+const genData = (x, c) => `data-id="${esc(x.id)}"${linkedIds(x, c).length ? ` data-ids="${esc(linkedIds(x, c).join(','))}"` : ''}`;
+const genTextOf = (x, c) => `${x.text || ''}\n${linkedLessons(x, c).map((k) => k.text || '').join('\n')}`;
 function genSource(c, d) {
   if (d.sub) { const text = subjectText(c, d.sub); const m = SUBJECTS.find((x) => x.id === d.sub); return { key: 'sub-' + d.sub, title: `Mes leçons de ${m ? m.nom.toLowerCase() : d.sub}`, text }; }
-  const x = findContent(d.id); return x ? { key: x.id, title: x.title, text: x.text || '' } : null;
+  const x = findContent(d.id); if (!x) return null;
+  const ids = d.ids ? d.ids.split(',').filter(Boolean) : [];
+  const extra = ids.map((i) => findContent(i)).filter(Boolean).map((k) => k.text || '').join('\n');
+  return { key: ids.length ? `${x.id}+${ids.length}` : x.id, title: x.title, text: `${x.text || ''}\n${extra}` };
+}
+function prepBlock(x, c) {
+  const lk = linkedLessons(x, c); const sub = SUBJECTS.find((m) => m.id === x.matiere);
+  const txt = genTextOf(x, c); const n = genCountText(txt);
+  return `<div class="prep"><h3>📚 Pour te préparer</h3>
+    ${lk.map((k) => `<button class="btn ghost lessonbtn" data-a="contentOpen" data-id="${esc(k.id)}" data-from="1">${kindOf(k.kind)[1]} Revoir : ${esc(k.title)}</button>`).join('')}
+    ${!lk.length && sub ? `<p class="hint">Aucune leçon n'est reliée à ce devoir pour l'instant.</p><button class="btn ghost lessonbtn" data-a="hwSubject" data-id="${esc(x.matiere)}">📚 Voir les leçons de ${esc(sub.nom.toLowerCase())}</button>` : ''}
+    ${genButtons(genData(x, c), n)}${n < 3 ? '<p class="hint">Pas assez de matière dans ce devoir pour créer des questions ; ouvrez une leçon pour vous entraîner.</p>' : ''}</div>`;
 }
 const genButtons = (data, count) => (count >= 3 && !ro() ? `<div class="act" style="margin:12px 0 0"><button class="btn small" data-a="genStart" ${data} data-mode="train">✏️ S'entraîner</button><button class="btn small soft" data-a="genStart" ${data} data-mode="eval">🎯 Évaluation</button></div>` : '');
 
@@ -825,15 +862,38 @@ function hwRow(x, c) {
   const dn = c ? faitsOf(c)[x.id] : null; const late = x.pour && !dn && x.pour < todayISO();
   const pills = [`<span class="pill">${lb}</span>`, sub ? `<span class="pill">${esc(sub.nom)}</span>` : '', (x.niveaux || []).length ? `<span class="pill">${esc(x.niveaux.join(' · '))}</span>` : '',
     x.pour ? `<span class="pill ${late ? 'late' : 'gold'}">Pour ${esc(fmtShort(x.pour))}${late ? ' · en retard' : ''}</span>` : ''].join('');
-  const gen = c && !ro() && genCount(x) >= 3 ? `<button class="btn small soft" data-a="genStart" data-id="${esc(x.id)}" data-mode="train">✏️ S'entraîner</button>` : '';
+  const lk = c ? linkedLessons(x, c) : [];
+  const gen = c && !ro() && genCountText(genTextOf(x, c)) >= 3 ? `<button class="btn small soft" data-a="genStart" ${genData(x, c)} data-mode="train">✏️ S'entraîner</button>` : '';
   return `<div class="card hw" data-a="contentOpen" data-id="${esc(x.id)}"><div class="hwt"><span class="ic">${ic}</span><b>${esc(x.title)}</b></div>
-    <div class="meta">${pills}</div>${x.precision ? `<p class="prec">${esc(x.precision)}</p>` : ''}
+    <div class="meta">${pills}${lk.length ? `<span class="pill ok">📘 ${lk.length} leçon${lk.length > 1 ? 's' : ''} liée${lk.length > 1 ? 's' : ''}</span>` : ''}</div>${x.precision ? `<p class="prec">${esc(x.precision)}</p>` : ''}
     ${dn ? `<p class="stamp">✔ Fait le ${esc(fmtStamp(dn.at))}${dn.by ? ' · ' + esc(dn.by) : ''}</p>` : ''}
     ${c && !ro() ? `<div class="act"><button class="btn small ${dn ? 'ghost' : ''}" data-a="hwDone" data-id="${esc(x.id)}">${dn ? '↩ À refaire' : '✔ Fait'}</button>${gen}</div>` : ''}</div>`;
 }
 function hwButtons(attrs) {
   return ro() ? '' : `<button class="btn" data-a="hwWrite" ${attrs}>✍️ Écrire un devoir</button>
     ${importButton(attrs + ' data-kind="devoir"', 'Ou ajouter un devoir depuis un document')}`;
+}
+const MOISN = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+function calendarView(all, c) {
+  const F = faitsOf(c); const today = todayISO();
+  const mk = S.calMonth || (S.calDay || today).slice(0, 7); const [Y, M] = mk.split('-').map(Number);
+  const first = new Date(Y, M - 1, 1); const lead = (first.getDay() + 6) % 7; const days = new Date(Y, M, 0).getDate();
+  const by = {}; all.filter((x) => x.pour).forEach((x) => { (by[x.pour] = by[x.pour] || []).push(x); });
+  const sel = S.calDay && S.calDay.startsWith(mk) ? S.calDay : (today.startsWith(mk) ? today : `${mk}-01`);
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<span class="cd off"></span>');
+  for (let d = 1; d <= days; d++) {
+    const iso = `${mk}-${String(d).padStart(2, '0')}`; const list = by[iso] || [];
+    const dots = list.slice(0, 4).map((x) => `<i class="dot ${F[x.id] ? 'ok' : iso < today ? 'late' : 'todo'}${x.kind === 'eval' ? ' ev' : ''}"></i>`).join('');
+    cells.push(`<button class="cd${iso === today ? ' today' : ''}${iso === sel ? ' sel' : ''}" data-a="calDay" data-d="${iso}"><b>${d}</b><span class="dots">${dots}</span></button>`);
+  }
+  const day = (by[sel] || []).sort(hwSort); const noDate = all.filter((x) => !x.pour && !F[x.id]);
+  return `<div class="card cal"><div class="calhead"><button class="btn small ghost" data-a="calNav" data-d="-1" aria-label="Mois précédent">‹</button><b>${MOISN[M - 1]} ${Y}</b><button class="btn small ghost" data-a="calNav" data-d="1" aria-label="Mois suivant">›</button></div>
+    <div class="calgrid">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span class="cw">${x}</span>`).join('')}${cells.join('')}</div>
+    <p class="legend"><i class="dot todo"></i> à faire <i class="dot late"></i> en retard <i class="dot ok"></i> fait <i class="dot todo ev"></i> évaluation</p></div>
+    <div class="section-title">${esc(fmtDate(sel))}</div>
+    ${day.map((x) => hwRow(x, c)).join('') || '<div class="card"><p class="muted">Rien de prévu ce jour-là.</p></div>'}
+    ${noDate.length ? `<div class="section-title">Sans date</div>${noDate.map((x) => hwRow(x, c)).join('')}` : ''}`;
 }
 function devoirsView() {
   const c = active(); const gid = classGid(c);
@@ -848,7 +908,10 @@ function devoirsView() {
   const done = all.filter((x) => F[x.id]).sort((a, b) => F[b.id].at - F[a.id].at);
   const evs = evalsOf(c);
   const attrs = gid ? `data-gid="${esc(gid)}" data-n="${esc(c.niveau)}" data-mat="francais" data-label="${esc(labelFor(c))}"` : '';
-  return `<div class="section-title">À faire (${todo.length})</div>
+  const cal = S.hwView === 'cal';
+  const toggle = `<div class="seg"><button class="${cal ? '' : 'on'}" data-a="hwView" data-v="list">📋 Liste</button><button class="${cal ? 'on' : ''}" data-a="hwView" data-v="cal">📅 Calendrier</button></div>`;
+  if (cal) return `${toggle}${calendarView(all, c)}${evs.length ? `<div class="section-title">Évaluations faites</div><div class="card">${evs.slice(0, 15).map((v) => `<div class="evrow"><span><b>${esc(v.titre)}</b><br><span class="muted">${esc(fmtStamp(v.at))}${v.by ? ' · ' + esc(v.by) : ''}</span></span><b>${esc(String(v.note))}/20</b></div>`).join('')}</div>` : ''}${gid ? hwButtons(attrs) : ''}`;
+  return `${toggle}<div class="section-title">À faire (${todo.length})</div>
     ${todo.map((x) => hwRow(x, c)).join('') || '<div class="card"><p class="muted">Rien à faire pour le moment 🎉</p></div>'}
     ${done.length ? `<details class="card"><summary><b>Déjà faits (${done.length})</b></summary>${done.map((x) => hwRow(x, c)).join('')}</details>` : ''}
     ${evs.length ? `<div class="section-title">Évaluations faites</div><div class="card">${evs.slice(0, 15).map((v) => `<div class="evrow"><span><b>${esc(v.titre)}</b><br><span class="muted">${esc(fmtStamp(v.at))}${v.by ? ' · ' + esc(v.by) : ''}</span></span><b>${esc(String(v.note))}/20</b></div>`).join('')}</div>` : ''}
@@ -1056,10 +1119,10 @@ function modalView() {
       : importForm();
   } else if (m.type === 'content') {
     const x = m.item; const [, , lb] = kindOf(x.kind); const n = x.nPages || (x.pages || []).length;
-    inner = `<h2>${esc(x.title)}</h2><p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}</p>
+    inner = `${m.back ? '<button class="back inmodal" data-a="contentBack">← Retour au devoir</button>' : ''}<h2>${esc(x.title)}</h2><p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}</p>
       ${x.pour ? `<p class="note">Pour le ${esc(fmtDate(x.pour))}</p>` : ''}${x.precision ? `<p class="note">${esc(x.precision)}</p>` : ''}<div class="ctext">${textToHtml(x.text, esc)}</div>
       ${n ? (m.pages ? m.pages.map((img) => `<img class="pg" src="${img}" alt="">`).join('') : `<button class="btn ghost" data-a="contentPages">Voir les pages (${n})</button>`) : ''}
-      ${active() ? genButtons(`data-id="${esc(x.id)}"`, genCount(x)) : ''}
+      ${isHw(x) && active() ? prepBlock(x, active()) : active() ? genButtons(`data-id="${esc(x.id)}"`, genCount(x)) : ''}
       ${canDelete(x) ? '<button class="btn danger" data-a="contentDel">Supprimer</button>' : ''}`;
   } else if (m.type === 'confirm') {
     inner = `<h2>${esc(m.title)}</h2><p class="muted" style="margin:10px 0 16px">${esc(m.text)}</p>
@@ -1175,7 +1238,12 @@ const actions = {
   addChild() { setError(''); S.modal = { type: 'child' }; render(); },
   editChild(t) { setError(''); S.modal = { type: 'child', id: t.dataset.id }; render(); },
   editRole() { setError(''); S.modal = { type: 'role' }; render(); },
-  contentOpen(t) { const x = findContent(t.dataset.id); if (!x) return; S.modal = { type: 'content', item: x, pages: x.priv ? x.pages : null }; render(); },
+  contentOpen(t) { const x = findContent(t.dataset.id); if (!x) return; const prev = S.modal?.type === 'content' ? S.modal.item : null; S.modal = { type: 'content', item: x, pages: x.priv ? x.pages : null, back: t.dataset.from ? prev : null }; render(); },
+  contentBack() { const b = S.modal?.back; if (!b) return; S.modal = { type: 'content', item: b, pages: b.priv ? b.pages : null }; render(); },
+  hwSubject(t) { S.modal = null; S.tab = 'home'; S.subject = t.dataset.id; render(); window.scrollTo(0, 0); },
+  hwView(t) { S.hwView = t.dataset.v; render(); },
+  calNav(t) { const [y, m] = (S.calMonth || todayISO().slice(0, 7)).split('-').map(Number); const d = new Date(y, m - 1 + Number(t.dataset.d), 1); S.calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; S.calDay = null; render(); },
+  calDay(t) { S.calDay = t.dataset.d; render(); },
   async contentPages() {
     const m = S.modal; try { m.pages = await B.getPages(m.item.gid, m.item.id, m.item.nPages || 0); } catch { toast('Pages indisponibles'); return; } render();
   },
@@ -1365,7 +1433,7 @@ $app.addEventListener('change', async (e) => {
   if (e.target.closest('form[data-form=importSave]')) {
     const f = e.target.closest('form');
     if (e.target.id === 'i-mat' || e.target.closest('.lvls')) fillDomaines(f);
-    if (e.target.id === 'i-kind') { const w = f.querySelector('#i-pour-wrap'); if (w) w.hidden = !['devoir', 'eval'].includes(e.target.value); }
+    if (e.target.id === 'i-kind') { const hw = ['devoir', 'eval'].includes(e.target.value); const w = f.querySelector('#i-pour-wrap'); if (w) w.hidden = !hw; const l = f.querySelector('#i-liens-wrap'); if (l) l.hidden = !hw || !f.querySelector('input[name=lien]'); }
     if (e.target.name === 'dest') { const w = f.querySelector('#i-kids-wrap'); const mine = f.querySelectorAll('input[name=kidown]').length > 1; if (w) w.hidden = e.target.value !== 'kids' || !mine; const h = f.querySelector('#i-kids-hint'); if (h) h.hidden = e.target.value !== 'kids'; }
     return;
   }
