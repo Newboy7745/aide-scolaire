@@ -120,6 +120,47 @@ export function tidy(raw) {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+/* Lecture « intelligente » par Gemini (Firebase AI Logic, offre gratuite) : une photo ou capture d'écran → texte fidèle + date, matière, type.
+   Chargée à la demande, avec sa propre copie de Firebase (version récente) pour ne pas toucher à la connexion. En cas d'échec, l'appli retombe sur la lecture locale. */
+const GEM_V = '13.4.0'; const GEM_MODEL = 'gemini-3.8-flash';
+let gemP = null;
+function gemModel() {
+  if (!gemP) gemP = (async () => {
+    const base = `https://www.gstatic.com/firebasejs/${GEM_V}/`;
+    const [A, AI, cfg] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-ai.js'), import('./firebase-config.js')]);
+    if (!cfg.configured) throw new Error('mode-test');
+    const app = A.initializeApp(cfg.CFG, 'gemini');
+    const ai = AI.getAI(app, { backend: new AI.GoogleAIBackend() });
+    return AI.getGenerativeModel(ai, { model: GEM_MODEL, generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } });
+  })().catch((e) => { gemP = null; throw e; });
+  return gemP;
+}
+const b64 = (blob) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
+const toJpeg = (cv) => new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.88));
+export const canAi = (files) => files.length > 0 && files.length <= 8 && files.every((f) => /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|heic)$/i.test(f.name || ''));
+export async function aiRead(files, subjects, { onStep } = {}) {
+  onStep?.('Lecture avancée de l’image…');
+  const model = await gemModel(); const pages = []; const parts = [];
+  for (const f of files) {
+    const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }); const cv = toCanvas(bmp, 2000);
+    pages.push(thumb(cv)); parts.push({ inlineData: { data: await b64(await toJpeg(cv)), mimeType: 'image/jpeg' } });
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const prompt = `Tu lis une photo ou une capture d'écran d'un document scolaire français d'école primaire (cahier de textes numérique, cahier, leçon, fiche d'exercices). Date du jour : ${today}. Plusieurs images = un seul document, dans l'ordre.
+Réponds uniquement par un objet JSON : {"titre": string, "type": "devoir"|"lecon"|"exercices"|"eval", "matiere": un parmi ${JSON.stringify(subjects)} ou "", "pour": "AAAA-MM-JJ" ou "", "texte": string}.
+- "texte" : recopie fidèle et complète du contenu scolaire, ligne par ligne, avec l'orthographe exacte, les nombres et les codes tels qu'écrits (par exemple VOC4, CALC5), les signes × ÷ + −. Garde une ligne par consigne, regroupée sous le nom de la matière quand elle est indiquée.
+- N'écris pas les éléments d'interface : heure, batterie, réseau, menus, boutons, flèches, « Devoir fait », « Cahier de textes », logos, noms de l'application.
+- Si le document indique « Pour lun. 7 déc. » (ou une date semblable), mets cette date dans "pour" (l'année est celle qui rapproche le plus de la date du jour) et un titre du type « Devoirs du lundi 7 décembre ».
+- Si un mot ou un nombre est illisible, écris [illisible] ; ne devine jamais.`;
+  onStep?.('Gemini lit le document…');
+  const res = await model.generateContent([prompt, ...parts]);
+  let raw = res.response.text().trim().replace(/^```(?:json)?|```$/g, '').trim(); let j;
+  try { j = JSON.parse(raw); } catch { const m = raw.match(/\{[\s\S]*\}/); j = m ? JSON.parse(m[0]) : null; }
+  if (!j || typeof j.texte !== 'string' || j.texte.trim().length < 5) throw new Error('réponse vide');
+  const ok = (k) => ['devoir', 'lecon', 'exercices', 'eval'].includes(k) ? k : '';
+  return { text: j.texte.replace(/\r/g, '').trim(), pages, titre: String(j.titre || '').slice(0, 100), kind: ok(j.type), matiere: subjects.includes(j.matiere) ? j.matiere : '', pour: /^\d{4}-\d{2}-\d{2}$/.test(j.pour || '') ? j.pour : '' };
+}
+
 /* Lit une sélection de fichiers et renvoie { text, pages: [aperçus], notes } — plusieurs fichiers = un seul contenu */
 export async function readFiles(files, { onStep, onPct } = {}) {
   const parts = []; const pages = []; const notes = [];

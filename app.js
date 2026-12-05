@@ -1,5 +1,5 @@
 import { CFG, configured, SHARE_URL, shareConfigured, TEACHER_DOMAIN, ADMIN_HASHES } from './firebase-config.js';
-import { readFiles, textToHtml, analyse } from './import.js';
+import { readFiles, textToHtml, analyse, aiRead, canAi } from './import.js';
 import { makeSerie, checkAnswer, showAnswer, seriesPour } from './exercises.js';
 import { generate, genCount, genCountText } from './gen.js';
 import { listDocs, putDoc, getDoc, delDoc, describeFile } from './docs.js';
@@ -640,6 +640,7 @@ function importForm() {
   const sub = SUBJECTS.find((x) => x.id === v.matiere) || SUBJECTS[0];
   const doms = domainesPour(sub, NIVEAUX[Math.max(0, top)]);
   return `<h2>${IMP.write ? 'Écrire un devoir' : 'Relire et ranger'}</h2>
+    ${IMP.info ? `<p class="hint">${esc(IMP.info)}</p>` : ''}
     ${IMP.notes.length ? `<p class="err">${esc(IMP.notes.join(' '))} Vous pouvez écrire ou coller le texte vous-même.</p>` : ''}
     <form data-form="importSave">
       <label for="i-title">Titre</label><input id="i-title" maxlength="120" value="${esc(v.title)}">
@@ -694,8 +695,12 @@ async function startImport(files, ctx) {
   IMP = { ctx, vals: null, pages: [], notes: [], roster: [] };
   S.modal = { type: 'import', stage: 'read' }; render();
   const rJob = rosterJob(ctx);
-  let r = { text: '', pages: [], notes: [] };
-  try {
+  let r = { text: '', pages: [], notes: [] }; let ai = null;
+  if (!S.testMode && !S.aiDown && canAi(files)) {
+    try { ai = await aiRead(files, SUBJECTS.map((x) => x.id), { onStep: (m) => { const e = document.getElementById('imp-step'); if (e) e.textContent = m; } }); r = { text: ai.text, pages: ai.pages, notes: [] }; }
+    catch (e) { S.aiDown = true; console.warn('Gemini indisponible', e); IMP.info = `Lecture avancée indisponible pour l'instant (${String(e.code || e.message || 'erreur').slice(0, 60)}) : lecture de secours utilisée.`; }
+  }
+  if (!ai) try {
     r = await readFiles(files, {
       onStep: (m) => { const e = document.getElementById('imp-step'); if (e) e.textContent = m; },
       onPct: (p) => { const e = document.getElementById('imp-pct'); if (e) e.textContent = p + ' %'; },
@@ -703,8 +708,9 @@ async function startImport(files, ctx) {
   } catch (e) { r.notes = ['Lecture impossible : ' + (e.message || 'erreur') + '.']; }
   if (S.modal?.type !== 'import' || !IMP) return;
   IMP.roster = await rJob;
-  const head = r.text.split('\n').find((l) => l.startsWith('## '))?.slice(3);
-  const an = analyse(r.text, files[0].name);
+  const head = ai?.titre || r.text.split('\n').find((l) => l.startsWith('## '))?.slice(3);
+  const an = ai ? { pour: ai.pour, kind: ai.kind, matiere: ai.matiere, genericName: false } : analyse(r.text, files[0].name);
+  if (ai) IMP.info = '✨ Lu avec Gemini. Relisez avant d’enregistrer : une erreur reste possible.';
   const guess = ctx.kind || an.kind || (/exercice|calcul|compl[eè]te|probl[eè]me/i.test(r.text) ? 'exercices' : /devoir/i.test(r.text) ? 'devoir' : 'lecon');
   const sentence = (t) => { const L = t.replace(/[^\p{L}]/gu, ''); return L && L === L.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; };
   const today = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
