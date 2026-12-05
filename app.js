@@ -176,7 +176,7 @@ function render() {
   if (isStaff()) { $app.innerHTML = S.profile.role === 'enseignant' && !S.profile.teacher ? teacherSetupView() : staffShell(); return; }
   if (ro() && !kidsFor().length) { $app.innerHTML = roEmptyView(); return; }
   if (!S.children.length) { $app.innerHTML = welcomeView(); return; }
-  if (S.play) { $app.innerHTML = playView() + modalView(); (document.getElementById('pa') || document.querySelector('input.in[data-seq="1"]'))?.focus(); return; }
+  if (S.play) { $app.innerHTML = playView() + modalView(); (document.getElementById('pa') || document.querySelector('input.in[data-seq="1"]'))?.focus(); updateGuide(); return; }
   $app.innerHTML = shellView();
 }
 
@@ -491,11 +491,18 @@ function shellView() {
   let head = '';
   if (S.tab === 'home' && S.subject) {
     const sub = SUBJECTS.find((s) => s.id === S.subject);
-    head = `<button class="back" data-a="back">← Retour</button><h1>${sub.emoji} ${esc(sub.nom)}</h1><p class="sub">${esc(c.prenom)} · ${esc(c.niveau)}</p>`;
+    head = `<button class="back" data-a="back">← Retour</button><h1>📘 Leçons · ${sub.emoji} ${esc(sub.nom)}</h1><p class="sub">${esc(c.prenom)} · ${esc(c.niveau)}</p>`;
     body = subjectView(sub, c);
   } else if (S.tab === 'home') {
-    head = `<h1>${hello} ${esc(c.prenom)} ${esc(c.avatar || '')}</h1><p class="sub">${esc(c.niveau)} · année ${esc(S.year)}</p>`;
+    head = `<h1>${hello} ${esc(c.prenom)} ${esc(c.avatar || '')}</h1><p class="sub">Leçons · ${esc(c.niveau)} · année ${esc(S.year)}</p>`;
     body = homeView(c);
+  } else if (S.tab === 'exos' && S.subject) {
+    const sub = SUBJECTS.find((s) => s.id === S.subject);
+    head = `<button class="back" data-a="back">← Retour</button><h1>✏️ Exercices · ${sub.emoji} ${esc(sub.nom)}</h1><p class="sub">${esc(c.prenom)} · ${esc(c.niveau)}</p>`;
+    body = exosSubjectView(sub, c);
+  } else if (S.tab === 'exos') {
+    head = `<h1>Exercices</h1><p class="sub">${esc(c.prenom)} · ${esc(c.niveau)} · choisis une matière</p>`;
+    body = exosView(c);
   } else if (S.tab === 'devoirs') {
     head = `<h1>Devoirs</h1><p class="sub">${esc(c.prenom)} · ${esc(c.niveau)}</p>`;
     body = devoirsView();
@@ -508,7 +515,7 @@ function shellView() {
   }
   const chips = S.children.length > 1 || S.tab !== 'profil'
     ? `<div class="chips">${S.children.map((k) => `<button class="chip ${k.id === c.id ? 'on' : ''}" data-a="switch" data-id="${k.id}">${esc(k.avatar || '🙂')} ${esc(k.prenom)}</button>`).join('')}</div>` : '';
-  const nav = [['home', '🏠', 'Accueil'], ['devoirs', '📝', 'Devoirs'], ['classe', '👥', 'Classe'], ['profil', '⚙️', 'Profil']]
+  const nav = [['home', '📘', 'Leçons'], ['exos', '✏️', 'Exercices'], ['devoirs', '📝', 'Devoirs'], ['classe', '👥', 'Classe'], ['profil', '⚙️', 'Profil']]
     .map(([id, ic, lb]) => `<button class="${S.tab === id ? 'on' : ''}" data-a="tab" data-id="${id}"><span class="ic">${ic}</span><span class="bell" ${badgeCounts().by[id] ? '' : 'hidden'}>🔔</span>${lb}</button>`).join('');
   return `<header class="top">${headBtns()}${head}${S.tab === 'profil' ? '' : chips}</header>
     <main class="main">${testBanner()}${roBanner()}${body}</main><nav class="nav">${nav}</nav>${modalView()}`;
@@ -529,15 +536,35 @@ function homeView(c) {
   const hw = contentsFor(c, classGid(c)).filter((x) => isHw(x) && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)) && !faitsOf(c)[x.id]);
   return `${yearBar()}${yearBanner(c)}
     <div class="card soft"><h3>📝 Devoirs</h3>${hw.length ? `<p class="muted">${hw.length} devoir${hw.length > 1 ? 's' : ''} ou évaluation${hw.length > 1 ? 's' : ''} à faire.</p><button class="btn small" data-a="tab" data-id="devoirs">Voir les devoirs</button>` : '<p class="muted">Rien à faire pour le moment 🎉</p>'}</div>
-    <div class="section-title">Mes matières</div>
-    <div class="grid">${SUBJECTS.map((s) => `<button class="subject" style="--c:${s.couleur}" data-a="openSubject" data-id="${s.id}">
-      <span class="em">${s.emoji}</span><b>${esc(s.nom)}</b><span>0 leçon</span></button>`).join('')}</div>`;
+    <div class="section-title">Mes leçons par matière</div>
+    <div class="grid">${SUBJECTS.map((s) => { const n = lessonsOf(c, s.id).length; return `<button class="subject" style="--c:${s.couleur}" data-a="openSubject" data-id="${s.id}">
+      <span class="em">${s.emoji}</span><b>${esc(s.nom)}</b><span>${n} leçon${n > 1 ? 's' : ''}</span></button>`; }).join('')}</div>`;
+}
+const lessonsOf = (c, subId) => contentsFor(c, classGid(c)).filter((x) => x.matiere === subId && !isHw(x) && x.kind !== 'exercices' && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)));
+const sheetsOf = (c, subId) => contentsFor(c, classGid(c)).filter((x) => x.matiere === subId && !isHw(x) && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)));
+
+// Onglet Exercices : d'abord la matière, puis la leçon concernée
+function exosView(c) {
+  return `${yearBar()}<div class="grid">${SUBJECTS.map((s) => { const n = sheetsOf(c, s.id).length + (s.id === 'maths' ? seriesPour(c.niveau).length : 0);
+    return `<button class="subject" style="--c:${s.couleur}" data-a="openSubject" data-id="${s.id}"><span class="em">${s.emoji}</span><b>${esc(s.nom)}</b><span>${n ? n + ' série' + (n > 1 ? 's' : '') + ' possible' + (n > 1 ? 's' : '') : 'à venir'}</span></button>`; }).join('')}</div>
+    <p class="hint">Les exercices sont créés automatiquement à partir des leçons de la classe. Ajoute une leçon dans l'onglet Leçons pour en avoir davantage.</p>`;
+}
+function exosSubjectView(sub, c) {
+  const sheets = sheetsOf(c, sub.id);
+  const all = lessonsOf(c, sub.id);
+  const lines = sheets.map((x) => { const n = genCount(x); const [, ic] = kindOf(x.kind);
+    return `<div class="card"><div class="hwt"><span class="ic">${ic}</span><b>${esc(x.title)}</b></div><div class="meta"><span class="pill">Leçon · ${esc(sub.nom)}</span>${x.domaine ? `<span class="pill">${esc(x.domaine)}</span>` : ''}</div>
+      ${n >= 3 ? genButtons(`data-id="${esc(x.id)}"`, n) : '<p class="hint">Pas assez de matière dans cette leçon pour créer des questions.</p>'}</div>`; }).join('');
+  return `${sub.id === 'maths' ? exercisesBlock(c) : ''}
+    <div class="section-title">Créés à partir de mes leçons de ${esc(sub.nom.toLowerCase())}</div>
+    ${all.length > 1 ? `<div class="card"><b>📚 Toutes mes leçons de ${esc(sub.nom.toLowerCase())}</b><p class="muted">Un mélange de toutes les leçons.</p>${genButtons(`data-sub="${esc(sub.id)}"`, genCountText(subjectText(c, sub.id)))}</div>` : ''}
+    ${lines || `<div class="card"><p class="muted">Aucune leçon de ${esc(sub.nom.toLowerCase())} pour ${esc(c.niveau)} pour le moment. Ajoute-en une dans l'onglet Leçons : les exercices seront créés tout seuls.</p></div>`}`;
 }
 
 function progOf(c, id) { return (c.progress || {})[id] || null; }
 function exercisesBlock(c) {
   if (ro()) return '';
-  return `<div class="section-title">Exercices</div>${seriesPour(c.niveau).map((x) => {
+  return `<div class="section-title">Exercices de calcul</div>${seriesPour(c.niveau).map((x) => {
     const p = progOf(c, x.id); const n = 10;
     const state = p && !p.done && p.niveau === c.niveau && p.answers?.length ? `Reprendre ${p.answers.length + 1}/${n}` : 'Commencer';
     const best = p?.best != null ? ` · meilleur score ${p.best}/${n}` : '';
@@ -561,9 +588,8 @@ function docsBlock(c) {
 }
 function subjectView(sub, c) {
   const doms = domainesPour(sub, c.niveau);
-  const ex = sub.id === 'maths' ? exercisesBlock(c) : '';
-  const all = contentsFor(c, classGid(c)).filter((x) => x.matiere === sub.id && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)));
-  return `${ex}${contentsBlock(sub, c)}${sub.id === 'maths' ? docsBlock(c) : ''}<div class="section-title">Domaines de ${esc(c.niveau)}</div>
+  const all = lessonsOf(c, sub.id);
+  return `${contentsBlock(sub, c)}${sub.id === 'maths' ? docsBlock(c) : ''}<div class="section-title">Domaines de ${esc(c.niveau)}</div>
     ${doms.map((d) => { const n = all.filter((x) => x.domaine === d.nom).length; return `<div class="card dom" style="--c:${sub.couleur}"><div class="dot"></div><div class="grow"><b>${esc(d.nom)}</b><p class="muted">${n ? n + ' contenu' + (n > 1 ? 's' : '') : 'Aucun contenu pour le moment'}</p></div><span class="badge">${n}</span></div>`; }).join('')}`;
 }
 
@@ -618,12 +644,11 @@ function importButton(attrs, label = 'Ajouter un contenu') {
 }
 function contentsBlock(sub, c) {
   const gid = classGid(c);
-  const all = contentsFor(c, gid).filter((x) => x.matiere === sub.id);
+  const all = contentsFor(c, gid).filter((x) => x.matiere === sub.id && !isHw(x));
   const mine = all.filter((x) => !(x.niveaux || []).length || x.niveaux.includes(c.niveau));
   const others = all.filter((x) => !mine.includes(x));
-  const subTxt = subjectText(c, sub.id);
-  return `${genButtons(`data-sub="${esc(sub.id)}"`, genCountText(subTxt))}<div class="section-title">Contenus de la classe</div>
-    ${mine.map(contentRow).join('') || '<div class="card"><p class="muted">Aucun contenu pour ' + esc(c.niveau) + ' pour le moment.</p></div>'}
+  return `<div class="section-title">Leçons de la classe</div>
+    ${mine.map(contentRow).join('') || '<div class="card"><p class="muted">Aucune leçon de ' + esc(sub.nom.toLowerCase()) + ' pour ' + esc(c.niveau) + ' pour le moment.</p></div>'}
     ${others.length ? `<details class="card"><summary><b>Autres niveaux (${others.length})</b></summary>${others.map(contentRow).join('')}</details>` : ''}
     ${gid ? importButton(`data-gid="${esc(gid)}" data-n="${esc(c.niveau)}" data-mat="${esc(sub.id)}" data-label="${esc(labelFor(c))}"`) : '<p class="hint">Choisissez d\'abord la classe de l\'enfant (onglet Classe) pour ajouter des contenus.</p>'}`;
 }
@@ -781,11 +806,17 @@ function findContent(id) {
 const opOf = (it) => (it.type === 'pose' ? { op: it.op, x: it.x, y: it.y, r: it.r } : it.type === 'num' ? parseOp(it.q) : null);
 const gridOf = (it) => { const o = opOf(it); return o && (it.type === 'pose' || (!S.direct && poseUseful(o))) ? buildModel(o) : null; };
 const fmtAns = (it, v) => (it.type === 'pose' && String(v).includes(';') ? `${v.split(';')[0]}, reste ${v.split(';')[1] || '?'}` : v);
+// « 📖 Français · Leçon : titre » : de quelle matière et de quelle leçon il s'agit
+function ctxOf(d, src) {
+  if (d.sub) { const m = SUBJECTS.find((x) => x.id === d.sub); return `${m?.emoji || ''} ${m?.nom || ''} · toutes les leçons`; }
+  const x = findContent(d.id); const m = SUBJECTS.find((y) => y.id === x?.matiere);
+  return `${m ? m.emoji + ' ' + m.nom + ' · ' : ''}${isHw(x || {}) ? 'Préparation du devoir' : 'Leçon'} : ${src.title}`;
+}
 function playView() {
   const P = S.play; const c = S.children.find((k) => k.id === P.childId); const it = P.items[P.i];
   const total = P.items.length; const finished = P.i >= total; const ev = P.mode === 'eval';
   const head = `<header class="top"><button class="back" data-a="playQuit">← Quitter (je reprendrai plus tard)</button><h1>${P.meta.ic} ${esc(P.meta.nom)}</h1>
-    <p class="sub">${esc(c.prenom)} · ${finished ? 'Terminé' : `question ${P.i + 1} sur ${total}`}</p></header>`;
+    ${P.meta.ctx ? `<p class="sub ctx">${esc(P.meta.ctx)}</p>` : ''}<p class="sub">${esc(c.prenom)} · ${finished ? 'Terminé' : `question ${P.i + 1} sur ${total}`}</p></header>`;
   const bar = `<div class="bar"><i style="width:${Math.round((Math.min(P.i + (P.fb ? 1 : 0), total) / total) * 100)}%"></i></div>`;
   if (finished) {
     const ok = P.answers.filter((a) => a.ok).length; const note = Math.round((ok / total) * 40) / 2;
@@ -800,13 +831,30 @@ function playView() {
   const fb = !ev && P.fb ? `${grid && P.fb.vals ? renderModel(grid, P.fb.vals, 'check') : ''}<p class="fb ${P.fb.ok ? 'ok' : 'ko'}">${P.fb.ok ? '✅ Bravo !' : `❌ Pas tout à fait. La bonne réponse : <b>${esc(showAnswer(it))}</b>`}</p>${!P.fb.ok && it.expl ? `<p class="muted">${esc(it.expl)}</p>` : ''}
     <button class="btn" data-a="playNext" autofocus>${P.i + 1 >= total ? 'Voir mon résultat' : 'Question suivante'}</button>` : '';
   const poseToggle = opOf(it) && it.type !== 'pose' && poseUseful(opOf(it)) && !(P.fb && !ev) ? `<button type="button" class="btn small ghost" data-a="playDirect">${S.direct ? '🧮 Poser le calcul' : '⌨️ Écrire seulement le résultat'}</button>` : '';
+  const op0 = grid ? opOf(it) : null;
   const input = P.fb && !ev ? '' : grid
-    ? `<form data-form="playAnswer">${renderModel(grid, P.vals || {}, 'edit')}<p class="hint">Écris un chiffre par case, en commençant par les unités. Les petites cases servent aux retenues${grid.op === '×' ? ' : touche une retenue pour la barrer quand tu l\'as utilisée' : ''}.</p><button class="btn" type="submit">Valider</button></form>${poseToggle}`
+    ? `<form data-form="playAnswer">${op0?.note ? `<div class="guide note">${esc(op0.note)}</div>` : ''}${ev ? '' : '<div class="guide" id="pguide"></div>'}${renderModel(grid, P.vals || {}, 'edit', { live: !ev, pad: true })}<p class="hint">Touche une case, puis un chiffre en bas. Les petites cases servent aux retenues${grid.op === '×' ? ' : touche une retenue pour la barrer quand tu l\'as utilisée' : ''}.</p><button class="btn" type="submit">Valider</button></form>${poseToggle}`
     : it.type === 'cmp'
     ? `<div class="cmpbtns">${['<', '=', '>'].map((v) => `<button class="btn" data-a="playCmp" data-v="${v}">${v}</button>`).join('')}</div><p class="hint">Choisis : plus petit (<), égal (=) ou plus grand (>).</p>`
     : it.type === 'qcm' ? `<div class="opts">${it.opts.map((o, k) => `<button class="btn ghost" data-a="playOpt" data-k="${k}">${esc(o)}</button>`).join('')}</div>`
     : `<form data-form="playAnswer"><input id="pa" ${it.type === 'text' ? 'autocapitalize="none" spellcheck="false"' : 'inputmode="numeric"'} autocomplete="off" autofocus placeholder="Ta réponse"><button class="btn" type="submit">Valider</button></form>${poseToggle}`;
-  return `${head}<main class="main">${bar}<div class="card qcard"><p class="q" style="white-space:pre-line">${esc(it.q)}</p>${input}${fb}</div></main>`;
+  const padOn = grid && !(P.fb && !ev);
+  return `${head}<main class="main${padOn ? ' has-pad' : ''}">${bar}<div class="card qcard">${it.sec ? `<p class="secttl">Partie ${it.part || ''} · ${esc(it.sec)}</p>` : ''}<p class="q" style="white-space:pre-line">${esc(it.q)}</p>${input}${fb}</div></main>${padOn ? PAD : ''}`;
+}
+const PAD = `<div class="pad" aria-label="Chiffres">${[1, 2, 3, 4, 5].map((d) => `<button type="button" data-pad="${d}">${d}</button>`).join('')}<button type="button" class="del" data-pad="del">Effacer</button>${[6, 7, 8, 9, 0].map((d) => `<button type="button" data-pad="${d}">${d}</button>`).join('')}<button type="button" class="del" data-pad="next">Suivant</button></div>`;
+// Bulle d'aide et couleurs des cases (entraînement seulement : jamais en évaluation)
+function updateGuide() {
+  const f = $app.querySelector('form[data-form=playAnswer]'); if (!f) return;
+  f.querySelectorAll('input.in[data-ex]:not([data-opt])').forEach((i) => { i.classList.toggle('okc', i.value !== '' && i.value === i.dataset.ex); i.classList.toggle('koc', i.value !== '' && i.value !== i.dataset.ex); });
+  const gd = $app.querySelector('#pguide'); if (!gd) return;
+  const ins = [...f.querySelectorAll('input.in[data-seq]:not([data-opt])')].filter((i) => i.dataset.seq !== '0').sort((a, b) => a.dataset.seq - b.dataset.seq);
+  const bad = ins.find((i) => i.value !== '' && i.value !== i.dataset.ex);
+  const foc = document.activeElement; const cur = foc?.matches?.('input.in[data-g]') && foc.value === '' ? foc : null;
+  const next = ins.find((i) => i.value === '' && i.dataset.ex !== '');
+  gd.classList.remove('bad', 'ok');
+  if (bad) { gd.classList.add('bad'); gd.textContent = 'Oups, cette case n\'est pas juste. ' + (bad.dataset.g || ''); }
+  else if (cur || next) gd.textContent = (cur || next).dataset.g || 'Remplis la case.';
+  else { gd.classList.add('ok'); gd.textContent = 'Tout est rempli ! Appuie sur Valider.'; }
 }
 async function playSave(done) {
   const P = S.play; const c = S.children.find((k) => k.id === P.childId); if (!c) return;
@@ -950,7 +998,11 @@ function devoirsView() {
     return `<div class="card empty"><div class="big">📝</div><h3>Les devoirs de ${esc(c.prenom)}</h3>
       <p class="muted">Choisissez la classe de l'enfant (onglet Classe) pour retrouver ici les devoirs et évaluations partagés.</p></div>`;
   }
-  const all = contentsFor(c, gid).filter((x) => isHw(x) && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)));
+  const every = contentsFor(c, gid).filter((x) => isHw(x) && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)));
+  const present = SUBJECTS.filter((m) => every.some((x) => x.matiere === m.id));
+  if (S.hwSub && !present.some((m) => m.id === S.hwSub)) S.hwSub = null;
+  const all = S.hwSub ? every.filter((x) => x.matiere === S.hwSub) : every;
+  const chipsSub = present.length > 1 ? `<div class="chips" style="margin:0 0 10px"><button class="chip ${S.hwSub ? '' : 'on'}" data-a="hwSubFilter" data-id="">Toutes</button>${present.map((m) => `<button class="chip ${S.hwSub === m.id ? 'on' : ''}" data-a="hwSubFilter" data-id="${m.id}">${m.emoji} ${esc(m.nom)}</button>`).join('')}</div>` : '';
   const F = faitsOf(c);
   const todo = all.filter((x) => !F[x.id]).sort(hwSort);
   const done = all.filter((x) => F[x.id]).sort((a, b) => F[b.id].at - F[a.id].at);
@@ -958,8 +1010,8 @@ function devoirsView() {
   const attrs = gid ? `data-gid="${esc(gid)}" data-n="${esc(c.niveau)}" data-mat="francais" data-label="${esc(labelFor(c))}"` : '';
   const cal = S.hwView === 'cal';
   const toggle = `<div class="seg"><button class="${cal ? '' : 'on'}" data-a="hwView" data-v="list">📋 Liste</button><button class="${cal ? 'on' : ''}" data-a="hwView" data-v="cal">📅 Calendrier</button></div>`;
-  if (cal) return `${toggle}${calendarView(all, c)}${evs.length ? `<div class="section-title">Évaluations faites</div><div class="card">${evs.slice(0, 15).map((v) => `<div class="evrow"><span><b>${esc(v.titre)}</b><br><span class="muted">${esc(fmtStamp(v.at))}${v.by ? ' · ' + esc(v.by) : ''}</span></span><b>${esc(String(v.note))}/20</b></div>`).join('')}</div>` : ''}${gid ? hwButtons(attrs) : ''}`;
-  return `${toggle}<div class="section-title">À faire (${todo.length})</div>
+  if (cal) return `${toggle}${chipsSub}${calendarView(all, c)}${evs.length ? `<div class="section-title">Évaluations faites</div><div class="card">${evs.slice(0, 15).map((v) => `<div class="evrow"><span><b>${esc(v.titre)}</b><br><span class="muted">${esc(fmtStamp(v.at))}${v.by ? ' · ' + esc(v.by) : ''}</span></span><b>${esc(String(v.note))}/20</b></div>`).join('')}</div>` : ''}${gid ? hwButtons(attrs) : ''}`;
+  return `${toggle}${chipsSub}<div class="section-title">À faire (${todo.length})</div>
     ${todo.map((x) => hwRow(x, c)).join('') || '<div class="card"><p class="muted">Rien à faire pour le moment 🎉</p></div>'}
     ${done.length ? `<details class="card"><summary><b>Déjà faits (${done.length})</b></summary>${done.map((x) => hwRow(x, c)).join('')}</details>` : ''}
     ${evs.length ? `<div class="section-title">Évaluations faites</div><div class="card">${evs.slice(0, 15).map((v) => `<div class="evrow"><span><b>${esc(v.titre)}</b><br><span class="muted">${esc(fmtStamp(v.at))}${v.by ? ' · ' + esc(v.by) : ''}</span></span><b>${esc(String(v.note))}/20</b></div>`).join('')}</div>` : ''}
@@ -1318,6 +1370,7 @@ const actions = {
     toast(`Pas encore de leçon « ${tok} » dans la classe. Tu peux l'ajouter ici.`);
   },
   hwView(t) { S.hwView = t.dataset.v; render(); },
+  hwSubFilter(t) { S.hwSub = t.dataset.id || null; render(); },
   calNav(t) { const [y, m] = (S.calMonth || todayISO().slice(0, 7)).split('-').map(Number); const d = new Date(y, m - 1 + Number(t.dataset.d), 1); S.calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; S.calDay = null; render(); },
   calDay(t) { S.calDay = t.dataset.d; render(); },
   async contentPages() {
@@ -1332,7 +1385,7 @@ const actions = {
   playStart(t) {
     S.hist = [];
     const c = active(); const id = t.dataset.id; const p = progOf(c, id); const serie = seriesPour(c.niveau).find((x) => x.id === id);
-    const base = { childId: c.id, serie: id, key: id, mode: 'train', meta: { ic: serie.ic, nom: serie.nom }, t0: Date.now(), fb: null };
+    const base = { childId: c.id, serie: id, key: id, mode: 'train', meta: { ic: serie.ic, nom: serie.nom, ctx: '🔢 Mathématiques · exercices de calcul' }, t0: Date.now(), fb: null };
     if (p && !p.done && p.niveau === c.niveau && p.answers?.length) S.play = { ...base, seed: p.seed, items: makeSerie(id, c.niveau, p.seed), i: p.answers.length, answers: p.answers };
     else { const seed = (Date.now() % 1000000) + 1; S.play = { ...base, seed, items: makeSerie(id, c.niveau, seed), i: 0, answers: [] }; }
     render(); window.scrollTo(0, 0);
@@ -1349,7 +1402,7 @@ const actions = {
     if (items.length < 3) { toast('Pas assez de matière dans ce texte pour créer des questions.'); return; }
     S.modal = null;
     S.play = { childId: c.id, serie: key, key, mode, src: { ...t.dataset }, seed, items, i: resume ? Math.min(p.answers.length, items.length) : 0, answers: resume ? p.answers : [], fb: null, t0: Date.now(),
-      meta: { ic: mode === 'eval' ? '🎯' : '✏️', nom: (mode === 'eval' ? 'Évaluation : ' : '') + src.title } };
+      meta: { ic: mode === 'eval' ? '🎯' : '✏️', nom: (mode === 'eval' ? 'Évaluation : ' : '') + src.title, ctx: ctxOf(t.dataset, src) } };
     render(); window.scrollTo(0, 0);
   },
   playQuit() { S.play = null; render(); },
@@ -1511,7 +1564,24 @@ $app.addEventListener('input', (e) => {
   if (t.closest('.rc') && t.value) t.readOnly = true; // retenue écrite : un appui la barre, un double appui l'efface
   if (S.play) { S.play.vals = { ...(S.play.vals || {}), [t.dataset.id]: t.value }; }
   const n = Number(t.dataset.seq || 0);
+  queueMicrotask(updateGuide);
   if (t.value && n > 0) { const nx = $app.querySelector(`input.in[data-seq="${n + 1}"]`); if (nx) nx.focus(); else $app.querySelector('form[data-form=playAnswer] button[type=submit]')?.focus(); }
+});
+// Pavé de chiffres : remplace le clavier du téléphone dans les cases
+$app.addEventListener('focusin', (e) => { if (e.target.matches?.('input.in')) { S.padCell = e.target; updateGuide(); } });
+$app.addEventListener('pointerdown', (e) => { if (e.target.closest?.('.pad')) e.preventDefault(); });
+$app.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-pad]'); if (!b) return;
+  const f = $app.querySelector('form[data-form=playAnswer]'); if (!f) return;
+  const k = b.dataset.pad; const t = S.padCell && f.contains(S.padCell) ? S.padCell : f.querySelector('input.in[data-seq="1"]'); if (!t) return;
+  const unlock = () => { t.readOnly = false; t.closest('.rc')?.classList.remove('st'); };
+  if (k === 'next') { const nx = f.querySelector(`input.in[data-seq="${Number(t.dataset.seq || 0) + 1}"]`) || f.querySelector('button[type=submit]'); nx?.focus(); return; }
+  if (k === 'del') {
+    let tt = t;
+    if (t.value === '' && Number(t.dataset.seq) > 1) { const pv = f.querySelector(`input.in[data-seq="${Number(t.dataset.seq) - 1}"]`); if (pv) { tt = pv; pv.focus(); } }
+    tt.readOnly = false; tt.closest('.rc')?.classList.remove('st'); tt.value = ''; if (S.play) S.play.vals = { ...(S.play.vals || {}), [tt.dataset.id]: '', [tt.dataset.id + '~']: '' }; updateGuide(); return;
+  }
+  unlock(); t.value = k; t.dispatchEvent(new Event('input', { bubbles: true }));
 });
 // Retenues sur le côté : un appui sur un chiffre écrit le barre (ou enlève la barre) ; un double appui l'efface
 $app.addEventListener('click', (e) => {

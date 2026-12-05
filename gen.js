@@ -102,6 +102,8 @@ function ordre(lines, r) {
   return out;
 }
 
+const SECS = { calc: 'Calculs', def: 'Vocabulaire et définitions', conj: 'Conjugaison', cloze: 'Phrases à compléter', ordre: 'Ordre alphabétique' };
+// Comme sur les fiches : des parties titrées (calculs, vocabulaire, conjugaison…), les questions d'une même partie regroupées
 export function generate(text, { seed = 1, n = 10 } = {}) {
   const r = rng(seed);
   const lines = String(text || '').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -113,7 +115,9 @@ export function generate(text, { seed = 1, n = 10 } = {}) {
     for (const p of pools) { const it = p[k]; if (it) { any = true; if (!seen.has(it.q) && out.length < n) { seen.add(it.q); out.push(it); } } }
     if (!any) break;
   }
-  return out;
+  const order = Object.keys(SECS); const grouped = []; let part = 0;
+  order.forEach((kd) => { const list = out.filter((it) => it.kind === kd); if (list.length) { part += 1; list.forEach((it) => grouped.push({ ...it, sec: SECS[kd], part })); } });
+  return grouped;
 }
 const CACHE = new Map();
 export function genCountText(text) {
