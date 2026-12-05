@@ -696,7 +696,7 @@ async function startImport(files, ctx) {
   S.modal = { type: 'import', stage: 'read' }; render();
   const rJob = rosterJob(ctx);
   let r = { text: '', pages: [], notes: [] }; let ai = null;
-  if (!S.testMode && !S.aiDown && canAi(files)) {
+  if (!S.aiDown && canAi(files)) {
     try { ai = await aiRead(files, SUBJECTS.map((x) => x.id), { onStep: (m) => { const e = document.getElementById('imp-step'); if (e) e.textContent = m; } }); r = { text: ai.text, pages: ai.pages, notes: [] }; }
     catch (e) { S.aiDown = true; console.warn('Gemini indisponible', e); IMP.info = `Lecture avancée indisponible pour l'instant (${String(e.code || e.message || 'erreur').slice(0, 60)}) : lecture de secours utilisée.`; }
   }

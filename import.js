@@ -46,6 +46,7 @@ export function denoise(text) {
     const words = t.split(/\s+/); const letters = (t.match(/\p{L}/gu) || []).length;
     if (/^(\d{1,2}\s?[:h]\s?\d{2}|\d{1,3}\s?%|[45]g|lte|wi-?fi)$/i.test(t)) continue;
     if (words.length >= 2 && words.filter((w) => NAVW.test(w)).length >= Math.min(words.length, 3)) continue;
+    if (words.every((w) => /^(CP|CE|CM)\s?[0-9lI7]?$/i.test(w)) && words.length <= 4) continue;
     if (/^[<‹←>\s]*cahier de textes\s*$/i.test(t) || /^[\W_]*devoir fait\s*$/i.test(t) || /^pour\s+(lun|mar|mer|jeu|ven|sam|dim)/i.test(t)) continue;
     if (letters < Math.max(2, t.length * 0.45) && !/^\d+\s*[.)]/.test(t) && !/\d\s*[x×+−÷*:]\s*\d/.test(t)) continue;
     out.push(t);
@@ -62,7 +63,10 @@ export function fixCodes(text) {
     return L2D[d] && /^[A-Z]$/.test(d) || d === 'l' ? up + L2D[d] : m;
   }).replace(/(\d)\s*[x×]\s*(\d)/g, '$1 × $2');
 }
-const clean = (t) => fixCodes(denoise(t));
+// Préfixes de codes d'exercices connus : « CALCS » → CALC5, « VOCA » → VOC4
+const CODEP = 'CALC|VOC|DICT|GRAM|CONJ|ORTH|LECT|PROB|GEOM|MESU|POES|NUM|FRAC';
+const fixKnown = (t) => String(t).replace(new RegExp(`\\b(${CODEP})([SAOIBGZTl])\\b`, 'g'), (m, p, d) => p + ({ S: '5', A: '4', O: '0', I: '1', B: '8', G: '6', Z: '2', T: '7', l: '1' })[d]);
+export const clean = (t) => fixKnown(fixCodes(denoise(t)));
 
 /* Repérages utiles : « Pour lun. 7 déc. », matière, type de document */
 const MOIS = { janv: 1, janvier: 1, fevr: 2, fevrier: 2, mars: 3, avr: 4, avril: 4, mai: 5, juin: 6, juil: 7, juillet: 7, aout: 8, sept: 9, septembre: 9, oct: 10, octobre: 10, nov: 11, novembre: 11, dec: 12, decembre: 12 };
