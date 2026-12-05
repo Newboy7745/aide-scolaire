@@ -328,3 +328,9 @@ main.has-pad { padding-bottom: 280px; }
 .pr.sub { height: 6px; align-items: center; } .pr.sub i { display: block; height: 3px; background: var(--navy); border-radius: 2px; }
 .secttl { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 800; color: var(--gold-d, #B26A00); }
 .sub.ctx { font-weight: 700; opacity: .95; }
+
+/* petits 1 de la soustraction, écrits juste devant le chiffre */
+.pc.hasp { position: relative; overflow: visible; }
+.pre { position: absolute; left: calc(var(--cw) * -.3); width: calc(var(--cw) * .56); height: calc(var(--cw) * .56); z-index: 2; }
+.pre.pt { top: 0; } .pre.pb { bottom: 0; }
+.pre input.pc.in, .pre .pc { width: 100%; height: 100%; margin: 0; padding: 0; font-size: calc(var(--cw) * .36); border-radius: 7px; }

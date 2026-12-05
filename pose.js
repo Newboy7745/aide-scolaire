@@ -74,17 +74,20 @@ export function buildModel({ op, x, y, r }) {
     const res = String(x - y); const W = String(x).length; const cols = W + 1; const rs = res.padStart(W, ' ');
     const ten = [], plus = []; let b = 0;
     for (let i = 0; i < W; i++) { plus.push(b); const d = (+xs[i]) - ((+ys[i] || 0) + b); if (d < 0) { ten.push(1); b = 1; } else { ten.push(0); b = 0; } }
-    const rt = rowOf(cols); for (let i = 0; i < W; i++) if (ten[i]) rt[W - i] = inp('t' + i, '1', { opt: true, small: true, nos: true, tag: '+10' });
     const rx = rowOf(cols); putRight(rx, W, digits(x).map((d) => fx(d)));
     const ry = rowOf(cols); ry[0] = fx('−', { sign: true }); putRight(ry, W, digits(y).map((d) => fx(d)));
-    const rb = rowOf(cols); for (let i = 0; i < W; i++) if (plus[i]) rb[W - i] = inp('b' + i, '1', { opt: true, small: true, nos: true, tag: '+1' });
+    // Les petits 1 s'écrivent juste devant le chiffre concerné : le « 1 » des dizaines devant le chiffre du haut, le « 1 » de compensation devant celui du bas
+    for (let i = 0; i < W; i++) {
+      if (ten[i]) rx[W - i].pre = inp('t' + i, '1', { opt: true, small: true, nos: true, pos: 'pt' });
+      if (plus[i]) { if (!ry[W - i] || ry[W - i].t === 'sp') ry[W - i] = fx(''); ry[W - i].pre = inp('b' + i, '1', { opt: true, small: true, nos: true, pos: 'pb' }); }
+    }
     const rr = rowOf(cols); const ids = [];
     for (let i = 0; i < W; i++) {
       const top = (+xs[i]) + (ten[i] ? 10 : 0); const bot = (+ys[i] || 0) + plus[i];
       const g = `Colonne ${nm(i)} : ${top} − ${bot} = ?${ten[i] ? ` (${xs[i]} est trop petit : j'ajoute 10 en haut avec un petit 1, et j'ajoute 1 au chiffre du bas dans la colonne suivante)` : ''}${plus[i] ? ' (le 1 de retenue est ajouté au chiffre du bas)' : ''}`;
       rr[W - i] = inp('r' + i, rs[W - 1 - i].trim(), { lead: W - 1 - i < W - res.length, g }); ids.push('r' + i);
     }
-    rows.push({ cells: rt, carry: true }, { cells: rx }, { cells: ry }, { cells: rb, carry: true }, { rule: true }, { cells: rr, result: true });
+    rows.push({ cells: rx }, { cells: ry }, { rule: true }, { cells: rr, result: true });
     ans = { res: ids.slice().reverse() }; return { op, x, y, cols, rows, ans };
   }
   if (op === '×') {
@@ -157,7 +160,7 @@ export function renderModel(m, vals = {}, mode = 'edit', opts = {}) {
   const cellHtml = (c) => {
     const cls = ['pc']; if (c.ln) cls.push('ln'); if (c.bar) cls.push('bar'); if (c.under) cls.push('under'); if (c.small) cls.push('sm'); if (c.sign) cls.push('sg'); if (c.down) cls.push('dn');
     if (c.t === 'sp') return `<span class="${cls.join(' ')}"></span>`;
-    if (c.t === 'fx') return `<span class="${cls.join(' ')}">${esc(c.ch)}</span>`;
+    if (c.t === 'fx') return c.pre ? `<span class="${cls.join(' ')} hasp"><span class="pre ${c.pre.pos}">${cellHtml(c.pre)}</span>${esc(c.ch)}</span>` : `<span class="${cls.join(' ')}">${esc(c.ch)}</span>`;
     const v = String(vals[c.id] ?? '').trim();
     const struck = c.strike && vals[c.id + '~'];
     if (mode === 'edit') {

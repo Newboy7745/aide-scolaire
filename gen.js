@@ -1,6 +1,7 @@
 // Générateur d'exercices et d'évaluations à partir du texte d'une leçon ou d'un devoir.
 // Aucune IA en ligne : des règles simples repèrent calculs, définitions, tableaux de conjugaison, phrases, listes de mots.
 import { rng } from './exercises.js';
+import { cleanText } from './clean.js';
 
 const STOP = new Set('dans avec pour mais comme leurs notre votre cette cettes ceux celle celui sont être avoir fait faire plus tout tous toute toutes elles ils nous vous alors aussi donc ainsi entre après avant depuis sans sous chez vers très bien peut peuvent doit doivent quand lorsque parce puis encore même autre autres chaque quelque'.split(' '));
 const PRON = '(?:je|j\'|j’|tu|il|elle|on|nous|vous|ils|elles)';
@@ -128,7 +129,7 @@ const SECS = { calc: 'Calculs', def: 'Vocabulaire et définitions', conj: 'Conju
 // Comme sur les fiches : des parties titrées (calculs, vocabulaire, conjugaison…), les questions d'une même partie regroupées
 export function generate(text, { seed = 1, n = 10 } = {}) {
   const r = rng(seed);
-  const lines = String(text || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const lines = cleanText(text).split('\n').map((x) => x.trim()).filter(Boolean);
   const pools = [arith(lines, r), defs(lines, r), conj(lines), ordre(lines, r), cloze(lines, r)].map((p) => shuffle(r, p));
   pools[0].sort((x, y) => (y.expl === 'Calcul du texte.') - (x.expl === 'Calcul du texte.')); // les calculs du devoir d'abord
   const out = []; const seen = new Set();

@@ -2,6 +2,8 @@
 // Outils gratuits chargés à la demande : pdf.js (lecture des PDF) et Tesseract (lecture du texte des photos).
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
 const TESS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+import { junkLine, cleanText } from './clean.js';
+export { cleanText };
 const MAX_PAGES = 30;
 
 let pdfLib = null, tessWorker = null;
@@ -156,9 +158,6 @@ function linesFrom(items) {
   return rows.map((r) => r.parts.sort((a, b) => a.x - b.x).map((p) => p.s).join(' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
 }
 
-/* Lignes sans intérêt dans un PDF ou une photo : pieds de page, droits d'auteur, traits « = = = », bribes de figures */
-const junkLine = (l) => !/[\p{L}\p{N}]{2}/u.test(l) || /©|stock\.adobe|www\.|https?:|fichier\s*[•·]|séance\s*\d+\s*;/i.test(l) || (/^\p{L}{1,2}$/u.test(l) && !/\d/.test(l)) || (l.split(/\s+/).filter((w) => /^[=_~|<>.·•-]+$/.test(w)).length / l.split(/\s+/).length > 0.4);
-
 /* Remet le texte en forme : mots coupés recollés, paragraphes reconstitués, titres et listes repérés */
 export function tidy(raw) {
   const t = String(raw || '').replace(/\r/g, '').replace(/[  ]/g, ' ').replace(/[ \t]+/g, ' ').replace(/(\p{L})-\n(\p{Ll})/gu, '$1$2');
@@ -194,7 +193,24 @@ function gemModel() {
 }
 const b64 = (blob) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
 const toJpeg = (cv) => new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.88));
-export const canAi = (files) => files.length > 0 && files.length <= 8 && files.every((f) => /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|heic)$/i.test(f.name || ''));
+export const isPdf = (f) => /pdf$/i.test(f.type || '') || /\.pdf$/i.test(f.name || '');
+export const canAi = (files) => files.length > 0 && files.length <= 8 && files.every((f) => isPdf(f) || /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|heic)$/i.test(f.name || ''));
+/* Un PDF devient une suite de photos de pages que Gemini sait lire, figures et tableaux compris */
+export async function pdfToImages(file, { onStep, max = 18 } = {}) {
+  const lib = await loadPdf(); const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise; const n = Math.min(pdf.numPages, max); const images = [];
+  for (let i = 1; i <= n; i++) {
+    onStep?.(`Page ${i} sur ${n}…`); const pg = await pdf.getPage(i); const vp = pg.getViewport({ scale: 1.5 });
+    const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.82)); images.push(new File([blob], `${(file.name || 'page').replace(/\.pdf$/i, '')}-${i}.jpg`, { type: 'image/jpeg' }));
+  }
+  return { images, total: pdf.numPages };
+}
+export async function aiReadAll(files, subjects, opts = {}) {
+  if (files.length <= 6) return aiRead(files, subjects, opts);
+  const parts = [];
+  for (let i = 0; i < files.length; i += 6) parts.push(await aiRead(files.slice(i, i + 6), subjects, { ...opts, onStep: (m) => opts.onStep?.(`Pages ${i + 1} à ${Math.min(i + 6, files.length)} : ${m}`) }));
+  return { ...parts[0], text: parts.map((p) => p.text).join('\n\n'), pages: parts.flatMap((p) => p.pages), niveaux: [...new Set(parts.flatMap((p) => p.niveaux))], pour: parts.find((p) => p.pour)?.pour || '', pourTexte: parts.find((p) => p.pourTexte)?.pourTexte || '' };
+}
 export async function aiRead(files, subjects, { onStep, blank } = {}) {
   onStep?.('Lecture avancée de l’image…');
   const model = await gemModel(); const pages = []; const parts = [];
@@ -208,6 +224,7 @@ Réponds uniquement par un objet JSON : {"titre": string, "type": "devoir"|"leco
 - "pour_texte" : recopie exactement la date d'échéance, souvent dans un badge coloré (vert) en haut de l'écran, au-dessus du titre, sous la forme « Pour lun. 7 déc. ». Cherche-la partout, même en texte blanc sur fond coloré ou près d'une illustration. Vide seulement si elle n'existe vraiment pas.
 - "niveaux" : les niveaux écrits en en-tête (par exemple « CM1 CM2 » donne ["CM1","CM2"]). Ils ne doivent jamais servir de titre.
 - "texte" : recopie fidèle et complète du contenu scolaire, ligne par ligne, avec l'orthographe exacte, les nombres et les codes tels qu'écrits (par exemple VOC4, CALC5), les signes × ÷ + −. Garde une ligne par consigne, regroupée sous le nom de la matière quand elle est indiquée.
+- Pour une fiche d'exercices de manuel : une ligne par exercice, avec le calcul ou la consigne complète (par exemple « 6 + 4 = …… »), les titres de séances ou de parties seuls sur leur ligne. Ignore les pieds de page, droits d'auteur (©), numéros de séance ou de page, ciseaux et autres décorations.
 - N'écris pas les éléments d'interface : heure, batterie, réseau, menus, boutons, flèches, « Devoir fait », « Cahier de textes », logos, noms de l'application.
 - Si le document indique « Pour lun. 7 déc. » (ou une date semblable), mets cette date dans "pour" (l'année est celle qui rapproche le plus de la date du jour) et un titre du type « Devoirs du lundi 7 décembre ».
 ${blank ? '- Ce document est une évaluation déjà remplie par un enfant : recopie seulement ce qui est imprimé (consignes, énoncés, phrases à compléter). Ignore toute écriture à la main : réponses, ratures, corrections, notes, appréciations. À la place de chaque réponse, écris « …… ». Mets "type" à "eval".\n' : ''}- Si un mot ou un nombre est illisible, écris [illisible] ; ne devine jamais.`;
@@ -269,7 +286,7 @@ export async function readFiles(files, { onStep, onPct } = {}) {
 
 /* Affichage : texte mis en forme -> HTML sûr */
 export function textToHtml(text, esc) {
-  return String(text || '').split('\n').map((l) => {
+  return cleanText(text).split('\n').map((l) => {
     if (!l.trim()) return '<div class="gap"></div>';
     if (l.startsWith('## ')) return `<h4>${esc(l.slice(3))}</h4>`;
     return `<p>${esc(l)}</p>`;

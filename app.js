@@ -1,5 +1,5 @@
 import { CFG, configured, SHARE_URL, shareConfigured, TEACHER_DOMAIN, ADMIN_HASHES } from './firebase-config.js';
-import { readFiles, textToHtml, analyse, aiRead, aiDate, canAi, findPour, stripLevels } from './import.js';
+import { readFiles, textToHtml, analyse, aiReadAll, aiDate, canAi, findPour, stripLevels, isPdf, pdfToImages } from './import.js';
 import { makeSerie, checkAnswer, showAnswer, seriesPour } from './exercises.js';
 import { generate, genCount, genCountText } from './gen.js';
 import { parseOp, poseUseful, buildModel, renderModel, readVals, answerFrom, complete } from './pose.js';
@@ -751,9 +751,12 @@ async function startImport(files, ctx) {
   S.modal = { type: 'import', stage: 'read' }; render();
   const rJob = rosterJob(ctx);
   let r = { text: '', pages: [], notes: [] }; let ai = null;
-  if (!canAi(files)) IMP.info = 'Lecture avancée non utilisée : elle ne lit que les photos (1 à 8 images). Lecture de secours utilisée.';
+  if (!canAi(files)) IMP.info = 'Lecture avancée non utilisée : elle ne lit que les photos et PDF (8 fichiers au plus). Lecture de secours utilisée.';
   else {
-    try { ai = await aiRead(files, SUBJECTS.map((x) => x.id), { blank: ctx.blank, onStep: (m) => { const e = document.getElementById('imp-step'); if (e) e.textContent = m; } }); r = { text: ai.text, pages: ai.pages, notes: [] }; }
+    try {
+      const step = (m) => { const e = document.getElementById('imp-step'); if (e) e.textContent = m; };
+      const imgs = []; for (const f of files) { if (isPdf(f)) imgs.push(...(await pdfToImages(f, { onStep: step })).images); else imgs.push(f); }
+      ai = await aiReadAll(imgs, SUBJECTS.map((x) => x.id), { blank: ctx.blank, onStep: step }); r = { text: ai.text, pages: ai.pages, notes: [] }; }
     catch (e) { console.warn('Gemini indisponible', e); IMP.info = `Lecture avancée indisponible (${String(e.code || e.message || 'erreur').slice(0, 90)}) : lecture de secours utilisée.`; }
   }
   if (!ai) try {
@@ -784,7 +787,7 @@ async function startImport(files, ctx) {
   const title = guess === 'devoir' && an.pour ? `Devoirs du ${new Date(an.pour + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}`
     : sentence(head || (an.genericName ? (guess === 'devoir' ? 'Devoirs' : 'Document') + ' du ' + today : files[0].name.replace(/\.[a-z0-9]+$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[_-]+/g, ' '))).slice(0, 100);
   IMP.pages = r.pages; IMP.notes = r.notes;
-  IMP.vals = { title, kind: guess, pour: an.pour || '', matiere: (ctx.kind === 'devoir' || !ctx.matiere) && an.matiere ? an.matiere : (ctx.matiere || 'maths'), domaine: '', niveaux: (ai?.niveaux?.length ? ai.niveaux : locLevels).includes(ctx.niveau) ? (ai?.niveaux?.length ? ai.niveaux : locLevels) : [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
+  IMP.vals = { title, kind: guess, pour: an.pour || '', matiere: (ctx.kind === 'devoir' || !ctx.matiere) && an.matiere ? an.matiere : (ctx.matiere || 'maths'), domaine: '', niveaux: (ai?.niveaux?.length ? ai.niveaux : locLevels).includes(ctx.niveau) ? (ai?.niveaux?.length ? ai.niveaux : locLevels) : [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 12, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
   S.modal = { type: 'import', stage: 'review' }; render();
 }
 async function saveImport() {
@@ -1247,8 +1250,7 @@ function modalView() {
   } else if (m.type === 'content') {
     const x = m.item; const [, , lb] = kindOf(x.kind); const n = x.nPages || (x.pages || []).length;
     inner = `${m.canBack ? '<button class="back inmodal" data-a="contentBack">← Retour</button>' : ''}<h2>${esc(x.title)}</h2><p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}</p>
-      ${x.pour ? `<p class="note">Pour le ${esc(fmtDate(x.pour))}</p>` : ''}${x.precision ? `<p class="note">${esc(x.precision)}</p>` : ''}<div class="ctext">${isHw(x) ? linkify(textToHtml(x.text, esc), x) : textToHtml(x.text, esc)}</div>
-      ${n ? (m.pages ? m.pages.map((img) => `<img class="pg" src="${img}" alt="">`).join('') : `<button class="btn ghost" data-a="contentPages">Voir les pages (${n})</button>`) : ''}
+      ${x.pour ? `<p class="note">Pour le ${esc(fmtDate(x.pour))}</p>` : ''}${x.precision ? `<p class="note">${esc(x.precision)}</p>` : ''}${n ? (m.pages ? m.pages.map((img) => `<img class="pg" src="${img}" alt="">`).join('') : `<button class="btn ghost" data-a="contentPages">📄 Voir la fiche d'origine (${n} page${n > 1 ? 's' : ''})</button>`) : ''}<div class="ctext">${isHw(x) ? linkify(textToHtml(x.text, esc), x) : textToHtml(x.text, esc)}</div>
       ${isHw(x) && active() ? prepBlock(x, active()) : active() ? genButtons(`data-id="${esc(x.id)}"`, genCount(x)) : ''}
       ${canDelete(x) ? '<button class="btn danger" data-a="contentDel">Supprimer</button>' : ''}`;
   } else if (m.type === 'confirm') {
