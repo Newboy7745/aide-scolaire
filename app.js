@@ -1051,8 +1051,16 @@ function memberView(c) {
   const pending = info?.pending || [];
   if (!S.codePub) S.codePub = {};
   if (!S.codePub[g.groupId] && g.code) { S.codePub[g.groupId] = 1; B.publishClassCode?.({ niveau: g.niveau, annee: g.annee, teacherId: info?.teacherId || g.teacherId, code: g.code }); }
-  return `<div class="card"><h3>${esc(groupLabel(g))}</h3>
-      <p class="muted">Année ${esc(g.annee)}</p>
+  if (S.teachers === null) loadTeachers();
+  const tch = Array.isArray(S.teachers) ? S.teachers.find((t) => t.id === (g.teacherId || info?.teacherId)) : null;
+  const ens = tch ? `${teacherName(tch)}${tch.prenom ? ' · ' + tch.prenom : ''}` : (g.enseignant && !/undefined/.test(g.enseignant) ? g.enseignant : 'non renseigné');
+  const items = contentsFor(c, g.groupId).filter((x) => !x.priv && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau))).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const F = faitsOf(c); const hw = items.filter((x) => isHw(x) && !F[x.id]);
+  const bySub = SUBJECTS.map((m) => [m, items.filter((x) => x.matiere === m.id && !isHw(x))]).filter(([, l]) => l.length);
+  const hist = items.slice(0, 20).map((x) => `<div class="evrow" data-a="contentOpen" data-id="${esc(x.id)}" style="cursor:pointer"><span><b>${kindOf(x.kind)[1]} ${esc(x.title)}</b><br><span class="muted">${x.fromTeacher ? 'Enseignant(e)' : 'Un parent'} · ${esc(fmtStamp(x.createdAt || Date.now()))}</span></span></div>`).join('');
+  return `<div class="card"><h3>${esc(c.niveau)} · ${esc(c.prenom)}</h3>
+      <p><b>👩‍🏫 Enseignant(e) :</b> ${esc(ens)}</p>
+      <p class="muted">Classe de ${esc(c.niveau)} · année ${esc(g.annee)}</p>
       <p class="hint">Les autres parents de la classe n'ont qu'à choisir ${esc(g.enseignant)} dans l'application.</p>
       ${shareButton()}
       <button class="btn danger" data-a="leaveClass">Quitter cette classe</button></div>
@@ -1062,8 +1070,13 @@ function memberView(c) {
         <p class="hint" style="margin:4px 0">Ce parent dit être un parent de ${esc(c.prenom)}. Acceptez seulement si vous le connaissez.</p>
         <div class="btns"><button class="btn small" data-a="approve" data-g="${esc(g.groupId)}" data-u="${esc(p.uid)}">Accepter</button>
         <button class="btn small ghost" data-a="reject" data-g="${esc(g.groupId)}" data-u="${esc(p.uid)}">Refuser</button></div></div>`).join('')}</div>` : ''}
+    <div class="section-title">Dans la classe</div>
+    <div class="card">
+      <div class="evrow" data-a="tab" data-id="devoirs" style="cursor:pointer"><span><b>📝 Devoirs à faire</b></span><b>${hw.length}</b></div>
+      ${bySub.map(([m, l]) => `<div class="evrow" data-a="hwSubject" data-id="${esc(m.id)}" style="cursor:pointer"><span><b>${m.emoji} ${esc(m.nom)}</b></span><b>${l.length}</b></div>`).join('') || '<p class="muted">Aucune leçon pour l\'instant.</p>'}
+    </div>
     <div class="section-title">Historique de la classe</div>
-    <div class="card"><p class="muted">Les leçons et exercices ajoutés apparaîtront ici, avec la date et la mention du parent.</p></div>`;
+    <div class="card">${hist || '<p class="muted">Les leçons, exercices et devoirs ajoutés apparaîtront ici, avec la date et la mention de qui les a ajoutés.</p>'}</div>`;
 }
 
 async function loadGroup(gid) {
@@ -1292,6 +1305,7 @@ const actions = {
   playQuit() { S.play = null; render(); },
   playAgain() { const P = S.play; S.play = null; if (P.src) actions.genStart({ dataset: P.src }); else actions.playStart({ dataset: { id: P.serie } }); },
   async playNext() { S.play.i += 1; S.play.fb = null; const fin = S.play.i >= S.play.items.length; render(); if (fin) await playSave(true); },
+  strike(t) { const w = t.closest('.rc'); if (!w) return; const on = w.classList.toggle('st'); if (S.play) S.play.vals = { ...(S.play.vals || {}), [t.dataset.id + '~']: on ? '1' : '' }; },
   playDirect() { S.direct = !S.direct; if (S.play) S.play.vals = null; render(); },
   async playCmp(t) { await playAnswer(t.dataset.v); },
   async playOpt(t) { const it = S.play.items[S.play.i]; await playAnswer(it.opts[Number(t.dataset.k)]); },

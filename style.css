@@ -291,3 +291,15 @@ input.pc.in.sm { font-size: calc(var(--cw) * .38); height: calc(var(--cw) * .7);
 .pc.ko { color: #B42323; background: #FDE8E8; border-radius: 6px; position: relative; }
 .pc.ko s { position: absolute; top: 0; right: 2px; font-size: .45em; color: #8a8a8a; }
 .pc.sol { color: #7a8aa3; font-weight: 600; }
+
+/* gros traits rouges, retenues sur le côté (barrables) */
+.rule { height: 5px; background: #D13434; border-radius: 3px; margin: 4px 0; margin-left: calc(var(--cw) * .55); }
+.pc.ln { border-top: 0; } input.pc.in.ln { border-top: 2px solid #C9D6EA; }
+.rc { position: relative; display: block; }
+.rc.side { margin-left: 8px; }
+.rc input.pc.in { width: 100%; margin: 2px 0; }
+.rc .xk { position: absolute; top: -3px; right: -3px; width: 17px; height: 17px; line-height: 15px; padding: 0; border: 0; border-radius: 50%; background: #E4C9A8; color: #7a4a00; font-size: 10px; cursor: pointer; opacity: .85; }
+.rc.st input { color: #aaa; text-decoration: line-through; background: #F1F1F1; }
+.rc.st::after { content: ''; position: absolute; left: 10%; right: 10%; top: 50%; border-top: 3px solid #D13434; transform: rotate(-35deg); pointer-events: none; }
+.rc.st .xk { background: #D13434; color: #fff; }
+.pc.free.st { text-decoration: line-through; color: #aaa; }

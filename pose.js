@@ -38,8 +38,8 @@ export function buildModel({ op, x, y, r }) {
     const rx = rowOf(cols); putRight(rx, W, digits(x).map((d) => fx(d)));
     const ry = rowOf(cols); ry[0] = fx('+', { sign: true }); putRight(ry, W, digits(y).map((d) => fx(d)));
     const rr = rowOf(cols); const ids = [];
-    for (let i = 0; i < W; i++) { const col = W - i; rr[col] = inp('r' + i, res[W - 1 - i], { ln: true }); ids.push('r' + i); }
-    rows.push({ cells: rc, carry: true }, { cells: rx }, { cells: ry }, { cells: rr, result: true });
+    for (let i = 0; i < W; i++) { const col = W - i; rr[col] = inp('r' + i, res[W - 1 - i]); ids.push('r' + i); }
+    rows.push({ cells: rc, carry: true }, { cells: rx }, { cells: ry }, { rule: true }, { cells: rr, result: true });
     ans = { res: ids.slice().reverse() }; return { op, x, y, cols, rows, ans };
   }
   if (op === '−') {
@@ -51,26 +51,32 @@ export function buildModel({ op, x, y, r }) {
     const ry = rowOf(cols); ry[0] = fx('−', { sign: true }); putRight(ry, W, digits(y).map((d) => fx(d)));
     const rb = rowOf(cols); for (let i = 0; i < W; i++) if (plus[i]) rb[W - i] = inp('b' + i, '1', { opt: true, small: true, nos: true, tag: '+1' });
     const rr = rowOf(cols); const ids = [];
-    for (let i = 0; i < W; i++) { rr[W - i] = inp('r' + i, rs[W - 1 - i].trim(), { ln: true, lead: W - 1 - i < W - res.length }); ids.push('r' + i); }
-    rows.push({ cells: rt, carry: true }, { cells: rx }, { cells: ry }, { cells: rb, carry: true }, { cells: rr, result: true });
+    for (let i = 0; i < W; i++) { rr[W - i] = inp('r' + i, rs[W - 1 - i].trim(), { lead: W - 1 - i < W - res.length }); ids.push('r' + i); }
+    rows.push({ cells: rt, carry: true }, { cells: rx }, { cells: ry }, { cells: rb, carry: true }, { rule: true }, { cells: rr, result: true });
     ans = { res: ids.slice().reverse() }; return { op, x, y, cols, rows, ans };
   }
   if (op === '×') {
-    const res = String(x * y); const W = res.length; const cols = W + 1; const ys = digits(y).reverse(); const multi = ys.length > 1;
-    const rc = rowOf(cols); for (let i = 1; i < String(x).length; i++) rc[W - i] = inp('c' + i, '', { opt: true, small: true, nos: true, free: true });
+    const res = String(x * y); const W = res.length; const xl = String(x).length; const S = Math.max(1, xl - 1); const cols = 1 + W + S;
+    const ys = digits(y).reverse(); const multi = ys.length > 1;
+    const side = (row, k) => { for (let j = 0; j < S; j++) row[W + 1 + j] = inp(`s${k}_${j}`, '', { opt: true, small: true, nos: true, free: true, strike: true, side: j === 0 }); };
     const rx = rowOf(cols); putRight(rx, W, digits(x).map((d) => fx(d)));
     const ry = rowOf(cols); ry[0] = fx('×', { sign: true }); putRight(ry, W, digits(y).map((d) => fx(d)));
-    rows.push({ cells: rc, carry: true }, { cells: rx }, { cells: ry });
+    rows.push({ cells: rx }, { cells: ry }, { rule: true });
     if (multi) {
+      // retenues de l'addition finale : juste sous le premier trait, au-dessus des colonnes à additionner
+      const ra = rowOf(cols); for (let c = 0; c < W - 1; c++) ra[W - c - 1] = inp(`a${c}`, '', { opt: true, small: true, nos: true, free: true, strike: true });
+      rows.push({ cells: ra, carry: true });
       ys.forEach((d, k) => {
         const p = String(x * (+d) * 10 ** k); const rp = rowOf(cols);
-        const cs = []; for (let i = 0; i < p.length; i++) cs.push(inp(`p${k}_${i}`, p[p.length - 1 - i], { ln: k === 0 }));
+        const cs = []; for (let i = 0; i < p.length; i++) cs.push(inp(`p${k}_${i}`, p[p.length - 1 - i]));
         cs.reverse(); putRight(rp, W, cs); if (k === ys.length - 1) rp[0] = fx('+', { sign: true });
-        rows.push({ cells: rp });
+        side(rp, k); rows.push({ cells: rp });
       });
+      rows.push({ rule: true });
     }
     const rr = rowOf(cols); const ids = [];
-    for (let i = 0; i < W; i++) { rr[W - i] = inp('r' + i, res[W - 1 - i], { ln: true }); ids.push('r' + i); }
+    for (let i = 0; i < W; i++) { rr[W - i] = inp('r' + i, res[W - 1 - i]); ids.push('r' + i); }
+    if (!multi) side(rr, 0);
     rows.push({ cells: rr, result: true }); ans = { res: ids.slice().reverse() }; return { op, x, y, cols, rows, ans };
   }
   // division : dividende | diviseur, quotient dessous, produits et restes à gauche
@@ -97,7 +103,7 @@ export function buildModel({ op, x, y, r }) {
   rows.push(...body);
   // ordre de saisie : quotient, produit, reste, pour chaque étape (on renumérote dans cet ordre)
   const order = []; steps.forEach((st, k) => { order.push(`q${k}`); for (let i = String(st.prod).length - 1; i >= 0; i--) order.push(`m${k}_${i}`); for (let i = String(st.rem).length - 1; i >= 0; i--) order.push(`e${k}_${i}`); });
-  const byId = {}; rows.forEach((rw) => rw.cells.forEach((c) => { if (c.t === 'in') byId[c.id] = c; })); order.forEach((id, i) => { byId[id].seq = i + 1; });
+  const byId = {}; rows.forEach((rw) => (rw.cells || []).forEach((c) => { if (c.t === 'in') byId[c.id] = c; })); order.forEach((id, i) => { byId[id].seq = i + 1; });
   ans = { q: qids, r: lastRem }; return { op, x, y, r: steps.at(-1).rem, hasRest: r !== undefined, cols, rows, ans, div: true, W: n, RW };
 }
 
@@ -110,10 +116,14 @@ export function renderModel(m, vals = {}, mode = 'edit') {
     if (c.t === 'sp') return `<span class="${cls.join(' ')}"></span>`;
     if (c.t === 'fx') return `<span class="${cls.join(' ')}">${esc(c.ch)}</span>`;
     const v = String(vals[c.id] ?? '').trim();
-    if (mode === 'edit') return `<input class="${cls.join(' ')} in" inputmode="numeric" maxlength="1" autocomplete="off" data-id="${c.id}" data-seq="${c.seq || 0}" aria-label="case" value="${esc(v)}">`;
+    const struck = c.strike && vals[c.id + '~'];
+    if (mode === 'edit') {
+      const inpH = `<input class="${cls.join(' ')} in" inputmode="numeric" maxlength="1" autocomplete="off" data-id="${c.id}" data-seq="${c.seq || 0}" aria-label="case" value="${esc(v)}">`;
+      return c.strike ? `<span class="rc${c.side ? ' side' : ''}${struck ? ' st' : ''}">${inpH}<button type="button" class="xk" data-a="strike" data-id="${c.id}" tabindex="-1" aria-label="Barrer la retenue">✕</button></span>` : inpH;
+    }
     const ex = c.ex ?? '';
     let st = '', show = v, hint = '';
-    if (c.free) { show = v; st = ''; }
+    if (c.free) { show = v; st = struck ? 'st' : ''; }
     else if (mode === 'sol') { show = ex; st = c.opt ? 'sol' : 'ok'; }
     else if (v === '' && c.opt && !c.lead) { show = ''; st = ''; }
     else if (v === ex || (v === '' && ex === '')) { st = 'ok'; show = ex; }
@@ -121,11 +131,11 @@ export function renderModel(m, vals = {}, mode = 'edit') {
     else { st = 'ko'; show = ex; hint = v ? `<s>${esc(v)}</s>` : ''; }
     return `<span class="${cls.join(' ')} ${st}">${hint}${esc(show)}</span>`;
   };
-  const rowsHtml = m.rows.map((r) => `<div class="pr ${r.carry ? 'cr' : ''}">${r.cells.map(cellHtml).join('')}</div>`).join('');
+  const rowsHtml = m.rows.map((r) => (r.rule ? '<div class="rule"></div>' : `<div class="pr ${r.carry ? 'cr' : ''}">${r.cells.map(cellHtml).join('')}</div>`)).join('');
   return `<div class="pg ${m.div ? 'dv' : ''}" style="--n:${m.cols}">${rowsHtml}</div>`;
 }
 
-export function readVals(root) { const o = {}; root.querySelectorAll('input.in[data-id]').forEach((i) => { o[i.dataset.id] = i.value.trim(); }); return o; }
+export function readVals(root) { const o = {}; root.querySelectorAll('input.in[data-id]').forEach((i) => { o[i.dataset.id] = i.value.trim(); if (i.closest('.rc.st')) o[i.dataset.id + '~'] = '1'; }); return o; }
 
 /* Réponse saisie : « 4083936 » ou, pour une division à reste, « 124;1 » */
 export function answerFrom(m, vals) {
@@ -134,6 +144,6 @@ export function answerFrom(m, vals) {
   return join(m.ans.res);
 }
 export const complete = (m, vals) => {
-  const need = []; m.rows.forEach((r) => r.cells.forEach((c) => { if (c.t === 'in' && !c.opt && !c.lead) need.push(c.id); }));
+  const need = []; m.rows.forEach((r) => (r.cells || []).forEach((c) => { if (c.t === 'in' && !c.opt && !c.lead) need.push(c.id); }));
   return need.every((id) => String(vals[id] ?? '').trim() !== '');
 };

@@ -416,7 +416,7 @@ function localBackend() {
     getAcct() { return acctId(load()); },
     switchAcct(id) { const d = load(); d.acct = id; save(d); },
     resetTest() { localStorage.removeItem(KEY); const d = seedTest(); d.on = true; save(d); },
-    ensureSeed() { const d = load(); if (!d.seeded) { const n = seedTest(); n.on = true; save(n); } },
+    ensureSeed() { const d = load(); if (!d.seeded || d.ver !== SEED_VER) { const n = seedTest(); n.on = true; save(n); } },
 
     async getProfile() { return A(load()).profile || {}; },
     async saveProfile(p) { const d = load(); const a = A(d); a.profile = { ...(a.profile || {}), ...p }; save(d); },
@@ -549,9 +549,10 @@ export const TEST_ACCTS = [
 ];
 const PRE = ['Léa', 'Noé', 'Inès', 'Tom', 'Zoé', 'Hugo', 'Jade', 'Nils', 'Lina', 'Théo', 'Emma', 'Adam', 'Rose', 'Ilan', 'Alix', 'Lucas', 'Anna', 'Sami', 'Clara', 'Enzo', 'Maya', 'Jules', 'Nour', 'Eliott', 'Lola', 'Aya', 'Axel', 'Mia', 'Yanis', 'Eva', 'Ayoub', 'Lény', 'Sara', 'Mathis', 'Ambre', 'Rayan', 'Camille', 'Naël', 'Louise', 'Malo'];
 const FAM = ['Abi', 'Bar', 'Cor', 'Dav', 'Emo', 'Fab', 'Gar', 'Hen', 'Ivo', 'Jul', 'Kar', 'Lef', 'Mar', 'Nad', 'Oli', 'Per', 'Qui', 'Rob', 'Sim', 'Tho', 'Urb', 'Val', 'Wag', 'Xav', 'Yan', 'Zim', 'Bel', 'Cha', 'Dup', 'Eli', 'Fon', 'Gui', 'Hub', 'Jac', 'Lam', 'Mor', 'Noe', 'Pel', 'Rey', 'Sau'];
+const SEED_VER = 3; // augmenter pour repartir de données de test propres chez tout le monde
 function seedTest() {
   const annee = anneeScolaire(); const now = Date.now(); let n = 0;
-  const d = { seeded: true, acct: 'papa', teachers: [], groups: {}, accts: {} };
+  const d = { seeded: true, ver: SEED_VER, acct: 'papa', teachers: [], groups: {}, accts: {} };
   const child = (prenom, initiale, niveau, avatar, classe) => ({ id: 'c' + (++n), prenom, initiale, niveau, avatar, anneeScolaire: annee, historique: [{ annee, niveau }], classe: classe || null, createdAt: now + n });
   const gInfo = (g) => ({ groupId: g.groupId, code: g.code, niveau: g.niveau, enseignant: g.enseignant, annee, pending: false });
   const AV = ['🐼', '🦁', '🐯', '🐸', '🦄', '🐙', '🚀'];
