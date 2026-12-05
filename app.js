@@ -1,5 +1,5 @@
 import { CFG, configured, SHARE_URL, shareConfigured, TEACHER_DOMAIN, ADMIN_HASHES } from './firebase-config.js';
-import { readFiles, textToHtml, analyse, aiRead, canAi } from './import.js';
+import { readFiles, textToHtml, analyse, aiRead, aiDate, canAi, findPour } from './import.js';
 import { makeSerie, checkAnswer, showAnswer, seriesPour } from './exercises.js';
 import { generate, genCount, genCountText } from './gen.js';
 import { parseOp, poseUseful, buildModel, renderModel, readVals, answerFrom, complete } from './pose.js';
@@ -17,6 +17,18 @@ const S = {
   join: null, teachers: null, docs: null, play: null, contents: {}, rosters: {}, done: {}, dirGroups: null, yearOk: false, testMode: false, isAdmin: false, events: [], feed: [], mailOpen: false, needConfirm: false, mailEmail: '', mailPw: '', groups: {}, fbDown: false,
 };
 let B, FB, LB;
+/* Historique de navigation : le bouton « Retour » de l'app et le geste retour du téléphone ramènent à la page précédente */
+S.hist = [];
+const navSnap = () => { const m = S.modal; return { tab: S.tab, subject: S.subject, hwView: S.hwView, calDay: S.calDay, calMonth: S.calMonth, scroll: window.scrollY, modal: m?.type === 'content' ? { id: m.item.id, canBack: !!m.canBack } : null }; };
+function pushHist() { S.hist.push(navSnap()); try { history.pushState({ h: S.hist.length }, ''); } catch { /* sans gravité */ } }
+function restoreNav(sn) {
+  S.tab = sn.tab; S.subject = sn.subject; S.hwView = sn.hwView; S.calDay = sn.calDay; S.calMonth = sn.calMonth;
+  const x = sn.modal && findContent(sn.modal.id);
+  S.modal = x ? { type: 'content', item: x, pages: x.priv ? x.pages : null, pushed: S.hist.length > 0, canBack: sn.modal.canBack } : null;
+  render(); requestAnimationFrame(() => window.scrollTo(0, sn.scroll || 0));
+}
+window.addEventListener('popstate', () => { if (S.play || !S.hist.length) return; if (S.modal && S.modal.type !== 'content') { S.modal = null; } restoreNav(S.hist.pop()); });
+const goBack = () => { if (S.hist.length) { history.back(); return true; } return false; };
 let deferredPrompt = null;
 
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -710,7 +722,13 @@ async function startImport(files, ctx) {
   if (S.modal?.type !== 'import' || !IMP) return;
   IMP.roster = await rJob;
   const head = ai?.titre || r.text.split('\n').find((l) => l.startsWith('## '))?.slice(3);
-  const an = ai ? { pour: ai.pour, kind: ai.kind, matiere: ai.matiere, genericName: false } : analyse(r.text, files[0].name);
+  if (ai && !ai.pour) {
+    ai.pour = findPour(ai.pourTexte, true) || findPour(ai.text);
+    if (!ai.pour) { try { ai.pour = findPour(await aiDate(ai), true); } catch { /* sans gravité */ } }
+  }
+  const labelOnly = (t) => /^((CP|CE[12]|CM[12])[\s,/&-]*)+$/i.test(String(t || '').trim());
+  if (ai && labelOnly(ai.titre)) ai.titre = '';
+  const an = ai ? { pour: ai.pour, kind: ai.kind || (ai.pour ? 'devoir' : ''), matiere: ai.matiere, genericName: !ai.titre } : analyse(r.text, files[0].name);
   if (ai) IMP.info = '✨ Lu avec Gemini. Relisez avant d’enregistrer : une erreur reste possible.';
   const guess = ctx.kind || an.kind || (/exercice|calcul|compl[eè]te|probl[eè]me/i.test(r.text) ? 'exercices' : /devoir/i.test(r.text) ? 'devoir' : 'lecon');
   const sentence = (t) => { const L = t.replace(/[^\p{L}]/gu, ''); return L && L === L.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; };
@@ -718,7 +736,7 @@ async function startImport(files, ctx) {
   const title = guess === 'devoir' && an.pour ? `Devoirs du ${new Date(an.pour + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}`
     : sentence(head || (an.genericName ? (guess === 'devoir' ? 'Devoirs' : 'Document') + ' du ' + today : files[0].name.replace(/\.[a-z0-9]+$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[_-]+/g, ' '))).slice(0, 100);
   IMP.pages = r.pages; IMP.notes = r.notes;
-  IMP.vals = { title, kind: guess, pour: an.pour || '', matiere: (ctx.kind === 'devoir' || !ctx.matiere) && an.matiere ? an.matiere : (ctx.matiere || 'maths'), domaine: '', niveaux: [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
+  IMP.vals = { title, kind: guess, pour: an.pour || '', matiere: (ctx.kind === 'devoir' || !ctx.matiere) && an.matiere ? an.matiere : (ctx.matiere || 'maths'), domaine: '', niveaux: ai?.niveaux?.length && ai.niveaux.includes(ctx.niveau) ? ai.niveaux : [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
   S.modal = { type: 'import', stage: 'review' }; render();
 }
 async function saveImport() {
@@ -783,7 +801,7 @@ function playView() {
     <button class="btn" data-a="playNext" autofocus>${P.i + 1 >= total ? 'Voir mon résultat' : 'Question suivante'}</button>` : '';
   const poseToggle = opOf(it) && it.type !== 'pose' && poseUseful(opOf(it)) && !(P.fb && !ev) ? `<button type="button" class="btn small ghost" data-a="playDirect">${S.direct ? '🧮 Poser le calcul' : '⌨️ Écrire seulement le résultat'}</button>` : '';
   const input = P.fb && !ev ? '' : grid
-    ? `<form data-form="playAnswer">${renderModel(grid, P.vals || {}, 'edit')}<p class="hint">Écris un chiffre par case, en commençant par les unités. Les petites cases servent aux retenues.</p><button class="btn" type="submit">Valider</button></form>${poseToggle}`
+    ? `<form data-form="playAnswer">${renderModel(grid, P.vals || {}, 'edit')}<p class="hint">Écris un chiffre par case, en commençant par les unités. Les petites cases servent aux retenues${grid.op === '×' ? ' : touche une retenue pour la barrer quand tu l\'as utilisée' : ''}.</p><button class="btn" type="submit">Valider</button></form>${poseToggle}`
     : it.type === 'cmp'
     ? `<div class="cmpbtns">${['<', '=', '>'].map((v) => `<button class="btn" data-a="playCmp" data-v="${v}">${v}</button>`).join('')}</div><p class="hint">Choisis : plus petit (<), égal (=) ou plus grand (>).</p>`
     : it.type === 'qcm' ? `<div class="opts">${it.opts.map((o, k) => `<button class="btn ghost" data-a="playOpt" data-k="${k}">${esc(o)}</button>`).join('')}</div>`
@@ -839,6 +857,21 @@ function genSource(c, d) {
   const ids = d.ids ? d.ids.split(',').filter(Boolean) : [];
   const extra = ids.map((i) => findContent(i)).filter(Boolean).map((k) => k.text || '').join('\n');
   return { key: ids.length ? `${x.id}+${ids.length}` : x.id, title: x.title, text: `${x.text || ''}\n${extra}` };
+}
+const MATPRE = [[/^(CALC|PROB|GEOM|MESU|NUM|FRAC)/i, 'maths'], [/^(VOC|DICT|GRAM|CONJ|ORTH|LECT|POES)/i, 'francais']];
+const MATWORD = [[/fran[cç]ais/i, 'francais'], [/math/i, 'maths'], [/histoire/i, 'histoire'], [/g[ée]o/i, 'geographie'], [/anglais/i, 'anglais'], [/science/i, 'sciences'], [/\bemc\b/i, 'emc']];
+function subjOf(seg, tok, x) {
+  for (const [re, m] of MATPRE) if (re.test(tok)) return m;
+  for (const [re, m] of MATWORD) if (re.test(seg)) return m;
+  return x.matiere || 'francais';
+}
+// Les codes du cahier de textes (O1, VOC3, CALC5, dictée 11…) deviennent des liens vers la leçon concernée
+function linkify(html, x) {
+  const re = /\b((?:[Dd]ict[ée]e|[Ll]e[cç]on|[Pp]o[ée]sie)\s+(?:n°\s*)?\d{1,2})\b|\b([A-Z]{1,5}\d{1,2})\b/g;
+  return html.split(/(<[^>]+>)/).map((seg, i) => (i % 2 ? seg : seg.replace(re, (m, w, code) => {
+    if (code && /^(CM|CE|CP)\d?$/.test(code)) return m;
+    const tok = w || code; return `<a class="lk" data-a="lessonLink" data-t="${tok}" data-m="${subjOf(seg, tok, x)}">${m}</a>`;
+  }))).join('');
 }
 function prepBlock(x, c) {
   const lk = linkedLessons(x, c); const sub = SUBJECTS.find((m) => m.id === x.matiere);
@@ -1147,8 +1180,8 @@ function modalView() {
       : importForm();
   } else if (m.type === 'content') {
     const x = m.item; const [, , lb] = kindOf(x.kind); const n = x.nPages || (x.pages || []).length;
-    inner = `${m.back ? '<button class="back inmodal" data-a="contentBack">← Retour au devoir</button>' : ''}<h2>${esc(x.title)}</h2><p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}</p>
-      ${x.pour ? `<p class="note">Pour le ${esc(fmtDate(x.pour))}</p>` : ''}${x.precision ? `<p class="note">${esc(x.precision)}</p>` : ''}<div class="ctext">${textToHtml(x.text, esc)}</div>
+    inner = `${m.canBack ? '<button class="back inmodal" data-a="contentBack">← Retour</button>' : ''}<h2>${esc(x.title)}</h2><p class="muted">${lb} · ${esc((x.niveaux || []).join(', '))}${x.domaine ? ' · ' + esc(x.domaine) : ''}</p>
+      ${x.pour ? `<p class="note">Pour le ${esc(fmtDate(x.pour))}</p>` : ''}${x.precision ? `<p class="note">${esc(x.precision)}</p>` : ''}<div class="ctext">${isHw(x) ? linkify(textToHtml(x.text, esc), x) : textToHtml(x.text, esc)}</div>
       ${n ? (m.pages ? m.pages.map((img) => `<img class="pg" src="${img}" alt="">`).join('') : `<button class="btn ghost" data-a="contentPages">Voir les pages (${n})</button>`) : ''}
       ${isHw(x) && active() ? prepBlock(x, active()) : active() ? genButtons(`data-id="${esc(x.id)}"`, genCount(x)) : ''}
       ${canDelete(x) ? '<button class="btn danger" data-a="contentDel">Supprimer</button>' : ''}`;
@@ -1257,18 +1290,33 @@ const actions = {
     S.activeId = k.id; localStorage.setItem('mc_active', S.activeId); S.subject = null; render();
   },
   tab(t) {
-    S.tab = t.dataset.id; S.subject = null; setError(''); render(); window.scrollTo(0, 0);
+    S.hist = []; S.tab = t.dataset.id; S.subject = null; setError(''); render(); window.scrollTo(0, 0);
     const c = active();
     if (S.tab === 'classe' && c?.classe?.pending && !needsVerify()) checkPending(c, true).catch(() => {});
   },
-  openSubject(t) { S.subject = t.dataset.id; render(); window.scrollTo(0, 0); },
-  back() { S.subject = null; render(); },
+  openSubject(t) { pushHist(); S.subject = t.dataset.id; render(); window.scrollTo(0, 0); },
+  back() { if (!goBack()) { S.subject = null; render(); } },
   addChild() { setError(''); S.modal = { type: 'child' }; render(); },
   editChild(t) { setError(''); S.modal = { type: 'child', id: t.dataset.id }; render(); },
   editRole() { setError(''); S.modal = { type: 'role' }; render(); },
-  contentOpen(t) { const x = findContent(t.dataset.id); if (!x) return; const prev = S.modal?.type === 'content' ? S.modal.item : null; S.modal = { type: 'content', item: x, pages: x.priv ? x.pages : null, back: t.dataset.from ? prev : null }; render(); },
-  contentBack() { const b = S.modal?.back; if (!b) return; S.modal = { type: 'content', item: b, pages: b.priv ? b.pages : null }; render(); },
-  hwSubject(t) { S.modal = null; S.tab = 'home'; S.subject = t.dataset.id; render(); window.scrollTo(0, 0); },
+  contentOpen(t) {
+    const x = findContent(t.dataset.id); if (!x) return;
+    const inModal = S.modal?.type === 'content'; pushHist();
+    S.modal = { type: 'content', item: x, pages: x.priv ? x.pages : null, pushed: true, canBack: inModal && !!t.dataset.from }; render();
+  },
+  contentBack() { if (!goBack()) { S.modal = null; render(); } },
+  hwSubject(t) { pushHist(); S.modal = null; S.tab = 'home'; S.subject = t.dataset.id; render(); window.scrollTo(0, 0); },
+  lessonLink(t) {
+    const c = active(); if (!c) return; const tok = t.dataset.t; const m = norm(tok).replace(/\s+/g, ' ').match(/^([a-z]+)\s*(\d+)$/);
+    const pat = m ? new RegExp(`\\b${m[1]}\\s*(?:n°\\s*|no\\s*)?${m[2]}\\b`) : null;
+    const pool = contentsFor(c, classGid(c)).filter((k) => !isHw(k) && (!(k.niveaux || []).length || k.niveaux.includes(c.niveau)));
+    const score = (k) => (!pat ? 0 : pat.test(norm(`${k.title} ${k.precision || ''}`)) ? 2 : pat.test(norm((k.text || '').slice(0, 600))) ? 1 : 0);
+    const best = pool.map((k) => [score(k), k]).filter(([n]) => n).sort((a, b) => b[0] - a[0])[0]?.[1];
+    pushHist();
+    if (best) { S.modal = { type: 'content', item: best, pages: best.priv ? best.pages : null, pushed: true, canBack: true }; render(); return; }
+    S.modal = null; S.tab = 'home'; S.subject = t.dataset.m || 'francais'; render(); window.scrollTo(0, 0);
+    toast(`Pas encore de leçon « ${tok} » dans la classe. Tu peux l'ajouter ici.`);
+  },
   hwView(t) { S.hwView = t.dataset.v; render(); },
   calNav(t) { const [y, m] = (S.calMonth || todayISO().slice(0, 7)).split('-').map(Number); const d = new Date(y, m - 1 + Number(t.dataset.d), 1); S.calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; S.calDay = null; render(); },
   calDay(t) { S.calDay = t.dataset.d; render(); },
@@ -1282,6 +1330,7 @@ const actions = {
     render();
   },
   playStart(t) {
+    S.hist = [];
     const c = active(); const id = t.dataset.id; const p = progOf(c, id); const serie = seriesPour(c.niveau).find((x) => x.id === id);
     const base = { childId: c.id, serie: id, key: id, mode: 'train', meta: { ic: serie.ic, nom: serie.nom }, t0: Date.now(), fb: null };
     if (p && !p.done && p.niveau === c.niveau && p.answers?.length) S.play = { ...base, seed: p.seed, items: makeSerie(id, c.niveau, p.seed), i: p.answers.length, answers: p.answers };
@@ -1290,6 +1339,7 @@ const actions = {
   },
   // Exercices ou évaluation générés à partir du texte d'un contenu (ou de toutes les leçons d'une matière)
   genStart(t) {
+    S.hist = [];
     const c = active(); if (!c) return; const mode = t.dataset.mode === 'eval' ? 'eval' : 'train';
     const src = genSource(c, t.dataset); if (!src) return;
     const key = `g:${src.key}:${mode}`; const p = progOf(c, key); const n = mode === 'eval' ? 20 : 10;
@@ -1305,7 +1355,6 @@ const actions = {
   playQuit() { S.play = null; render(); },
   playAgain() { const P = S.play; S.play = null; if (P.src) actions.genStart({ dataset: P.src }); else actions.playStart({ dataset: { id: P.serie } }); },
   async playNext() { S.play.i += 1; S.play.fb = null; const fin = S.play.i >= S.play.items.length; render(); if (fin) await playSave(true); },
-  strike(t) { const w = t.closest('.rc'); if (!w) return; const on = w.classList.toggle('st'); if (S.play) S.play.vals = { ...(S.play.vals || {}), [t.dataset.id + '~']: on ? '1' : '' }; },
   playDirect() { S.direct = !S.direct; if (S.play) S.play.vals = null; render(); },
   async playCmp(t) { await playAnswer(t.dataset.v); },
   async playOpt(t) { const it = S.play.items[S.play.i]; await playAnswer(it.opts[Number(t.dataset.k)]); },
@@ -1348,7 +1397,7 @@ const actions = {
     if (t.dataset.child) { S.activeId = t.dataset.child; localStorage.setItem('mc_active', S.activeId); }
     S.modal = null; S.tab = t.dataset.go || 'home'; S.subject = null; render(); refreshAlerts();
   },
-  closeModal() { const m = S.modal; S.modal = null; setError(''); if (m?.type === 'confirm') m.resolve(false); render(); },
+  closeModal() { const m = S.modal; if (m?.pushed && S.hist.length) { history.back(); return; } S.modal = null; setError(''); if (m?.type === 'confirm') m.resolve(false); render(); },
   confirmYes() { const m = S.modal; S.modal = null; render(); if (m?.type === 'confirm') m.resolve(true); },
   overlay(t, e) { if (e.target === t && S.modal?.type !== 'import') actions.closeModal(); },
   async delChild(t) {
@@ -1459,9 +1508,20 @@ async function importFiles(files) {
 $app.addEventListener('input', (e) => {
   const t = e.target; if (!t.matches?.('input.in[data-id]')) return;
   t.value = t.value.replace(/\D/g, '').slice(-1);
+  if (t.closest('.rc') && t.value) t.readOnly = true; // retenue écrite : un appui la barre, un double appui l'efface
   if (S.play) { S.play.vals = { ...(S.play.vals || {}), [t.dataset.id]: t.value }; }
   const n = Number(t.dataset.seq || 0);
   if (t.value && n > 0) { const nx = $app.querySelector(`input.in[data-seq="${n + 1}"]`); if (nx) nx.focus(); else $app.querySelector('form[data-form=playAnswer] button[type=submit]')?.focus(); }
+});
+// Retenues sur le côté : un appui sur un chiffre écrit le barre (ou enlève la barre) ; un double appui l'efface
+$app.addEventListener('click', (e) => {
+  const i = e.target.closest?.('.rc input.in'); if (!i || !i.value) return;
+  const w = i.closest('.rc'); const on = w.classList.toggle('st'); if (S.play) S.play.vals = { ...(S.play.vals || {}), [i.dataset.id + '~']: on ? '1' : '' };
+});
+$app.addEventListener('dblclick', (e) => {
+  const i = e.target.closest?.('.rc input.in'); if (!i) return;
+  const w = i.closest('.rc'); w.classList.remove('st'); i.value = ''; i.readOnly = false; i.focus();
+  if (S.play) S.play.vals = { ...(S.play.vals || {}), [i.dataset.id]: '', [i.dataset.id + '~']: '' };
 });
 $app.addEventListener('keydown', (e) => {
   const t = e.target; if (e.key !== 'Backspace' || !t.matches?.('input.in[data-id]') || t.value) return;

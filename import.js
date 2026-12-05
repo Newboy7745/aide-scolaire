@@ -71,8 +71,8 @@ export const clean = (t) => fixKnown(fixCodes(denoise(t)));
 /* Repérages utiles : « Pour lun. 7 déc. », matière, type de document */
 const MOIS = { janv: 1, janvier: 1, fevr: 2, fevrier: 2, mars: 3, avr: 4, avril: 4, mai: 5, juin: 6, juil: 7, juillet: 7, aout: 8, sept: 9, septembre: 9, oct: 10, octobre: 10, nov: 11, novembre: 11, dec: 12, decembre: 12 };
 const nf = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-export function findPour(raw) {
-  const m = nf(raw).match(/pour\s+(?:le\s+)?(?:lun|mar|mer|jeu|ven|sam|dim)[a-z]*\.?\s+(\d{1,2})\s+([a-z]+)/);
+export function findPour(raw, loose = false) {
+  const m = nf(raw).match(new RegExp(`${loose ? '(?:pour\\s+)?' : 'pour\\s+'}(?:le\\s+)?(?:lun|mar|mer|jeu|ven|sam|dim)[a-z]*\\.?\\s+(\\d{1,2})\\s+([a-z]+)`));
   if (!m || !MOIS[m[2]]) return '';
   const now = new Date(); let y = now.getFullYear(); const d = new Date(y, MOIS[m[2]] - 1, Number(m[1]));
   if (d < new Date(now.getTime() - 120 * 864e5)) y += 1;
@@ -151,7 +151,9 @@ export async function aiRead(files, subjects, { onStep } = {}) {
   }
   const today = new Date().toISOString().slice(0, 10);
   const prompt = `Tu lis une photo ou une capture d'écran d'un document scolaire français d'école primaire (cahier de textes numérique, cahier, leçon, fiche d'exercices). Date du jour : ${today}. Plusieurs images = un seul document, dans l'ordre.
-Réponds uniquement par un objet JSON : {"titre": string, "type": "devoir"|"lecon"|"exercices"|"eval", "matiere": un parmi ${JSON.stringify(subjects)} ou "", "pour": "AAAA-MM-JJ" ou "", "texte": string}.
+Réponds uniquement par un objet JSON : {"titre": string, "type": "devoir"|"lecon"|"exercices"|"eval", "matiere": un parmi ${JSON.stringify(subjects)} ou "", "niveaux": tableau parmi ["CP","CE1","CE2","CM1","CM2"], "pour_texte": string, "pour": "AAAA-MM-JJ" ou "", "texte": string}.
+- "pour_texte" : recopie exactement la date d'échéance, souvent dans un badge coloré (vert) en haut de l'écran, au-dessus du titre, sous la forme « Pour lun. 7 déc. ». Cherche-la partout, même en texte blanc sur fond coloré ou près d'une illustration. Vide seulement si elle n'existe vraiment pas.
+- "niveaux" : les niveaux écrits en en-tête (par exemple « CM1 CM2 » donne ["CM1","CM2"]). Ils ne doivent jamais servir de titre.
 - "texte" : recopie fidèle et complète du contenu scolaire, ligne par ligne, avec l'orthographe exacte, les nombres et les codes tels qu'écrits (par exemple VOC4, CALC5), les signes × ÷ + −. Garde une ligne par consigne, regroupée sous le nom de la matière quand elle est indiquée.
 - N'écris pas les éléments d'interface : heure, batterie, réseau, menus, boutons, flèches, « Devoir fait », « Cahier de textes », logos, noms de l'application.
 - Si le document indique « Pour lun. 7 déc. » (ou une date semblable), mets cette date dans "pour" (l'année est celle qui rapproche le plus de la date du jour) et un titre du type « Devoirs du lundi 7 décembre ».
@@ -162,7 +164,14 @@ Réponds uniquement par un objet JSON : {"titre": string, "type": "devoir"|"leco
   try { j = JSON.parse(raw); } catch { const m = raw.match(/\{[\s\S]*\}/); j = m ? JSON.parse(m[0]) : null; }
   if (!j || typeof j.texte !== 'string' || j.texte.trim().length < 5) throw new Error('réponse vide');
   const ok = (k) => ['devoir', 'lecon', 'exercices', 'eval'].includes(k) ? k : '';
-  return { text: j.texte.replace(/\r/g, '').trim(), pages, titre: String(j.titre || '').slice(0, 100), kind: ok(j.type), matiere: subjects.includes(j.matiere) ? j.matiere : '', pour: /^\d{4}-\d{2}-\d{2}$/.test(j.pour || '') ? j.pour : '' };
+  return { text: j.texte.replace(/\r/g, '').trim(), pages, titre: String(j.titre || '').slice(0, 100), kind: ok(j.type), matiere: subjects.includes(j.matiere) ? j.matiere : '', pour: /^\d{4}-\d{2}-\d{2}$/.test(j.pour || '') ? j.pour : '', pourTexte: String(j.pour_texte || '').slice(0, 60), niveaux: Array.isArray(j.niveaux) ? j.niveaux.filter((n) => ['CP', 'CE1', 'CE2', 'CM1', 'CM2'].includes(n)) : [], model, parts };
+}
+
+// Deuxième chance : une question ciblée sur la date quand la première lecture ne l'a pas trouvée
+export async function aiDate(ai) {
+  const res = await ai.model.generateContent(['Sur cette image d\'un cahier de textes, quelle est la date indiquée après le mot « Pour » (par exemple « Pour lun. 7 déc. ») ? Réponds uniquement par {"pour_texte": string}, vide si tu ne la vois pas.', ...ai.parts]);
+  const raw = res.response.text(); const m = raw.match(/\{[\s\S]*\}/); if (!m) return '';
+  try { return String(JSON.parse(m[0]).pour_texte || ''); } catch { return ''; }
 }
 
 /* Lit une sélection de fichiers et renvoie { text, pages: [aperçus], notes } — plusieurs fichiers = un seul contenu */

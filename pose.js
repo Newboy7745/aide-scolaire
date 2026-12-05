@@ -118,8 +118,8 @@ export function renderModel(m, vals = {}, mode = 'edit') {
     const v = String(vals[c.id] ?? '').trim();
     const struck = c.strike && vals[c.id + '~'];
     if (mode === 'edit') {
-      const inpH = `<input class="${cls.join(' ')} in" inputmode="numeric" maxlength="1" autocomplete="off" data-id="${c.id}" data-seq="${c.seq || 0}" aria-label="case" value="${esc(v)}">`;
-      return c.strike ? `<span class="rc${c.side ? ' side' : ''}${struck ? ' st' : ''}">${inpH}<button type="button" class="xk" data-a="strike" data-id="${c.id}" tabindex="-1" aria-label="Barrer la retenue">✕</button></span>` : inpH;
+      const inpH = `<input class="${cls.join(' ')} in" inputmode="numeric" maxlength="1" autocomplete="off" data-id="${c.id}" data-seq="${c.seq || 0}" aria-label="case" value="${esc(v)}"${c.strike && v ? ' readonly' : ''}>`;
+      return c.strike ? `<span class="rc${c.side ? ' side' : ''}${struck ? ' st' : ''}">${inpH}</span>` : inpH;
     }
     const ex = c.ex ?? '';
     let st = '', show = v, hint = '';

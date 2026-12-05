@@ -298,8 +298,9 @@ input.pc.in.sm { font-size: calc(var(--cw) * .38); height: calc(var(--cw) * .7);
 .rc { position: relative; display: block; }
 .rc.side { margin-left: 8px; }
 .rc input.pc.in { width: 100%; margin: 2px 0; }
-.rc .xk { position: absolute; top: -3px; right: -3px; width: 17px; height: 17px; line-height: 15px; padding: 0; border: 0; border-radius: 50%; background: #E4C9A8; color: #7a4a00; font-size: 10px; cursor: pointer; opacity: .85; }
-.rc.st input { color: #aaa; text-decoration: line-through; background: #F1F1F1; }
-.rc.st::after { content: ''; position: absolute; left: 10%; right: 10%; top: 50%; border-top: 3px solid #D13434; transform: rotate(-35deg); pointer-events: none; }
-.rc.st .xk { background: #D13434; color: #fff; }
+.rc.st input { color: #8a5a1a; background: #FFF9EE; }
+.rc.st::after { content: ''; position: absolute; left: 12%; right: 12%; top: 50%; border-top: 2px solid #D13434; transform: rotate(-40deg); pointer-events: none; }
+.rc input[readonly] { cursor: pointer; }
 .pc.free.st { text-decoration: line-through; color: #aaa; }
+
+.lk { color: #1F5FBF; font-weight: 700; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
