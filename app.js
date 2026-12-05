@@ -1,5 +1,5 @@
 import { CFG, configured, SHARE_URL, shareConfigured, TEACHER_DOMAIN, ADMIN_HASHES } from './firebase-config.js';
-import { readFiles, textToHtml, analyse, aiRead, aiDate, canAi, findPour } from './import.js';
+import { readFiles, textToHtml, analyse, aiRead, aiDate, canAi, findPour, stripLevels } from './import.js';
 import { makeSerie, checkAnswer, showAnswer, seriesPour } from './exercises.js';
 import { generate, genCount, genCountText } from './gen.js';
 import { parseOp, poseUseful, buildModel, renderModel, readVals, answerFrom, complete } from './pose.js';
@@ -549,13 +549,30 @@ function exosView(c) {
     return `<button class="subject" style="--c:${s.couleur}" data-a="openSubject" data-id="${s.id}"><span class="em">${s.emoji}</span><b>${esc(s.nom)}</b><span>${n ? n + ' série' + (n > 1 ? 's' : '') + ' possible' + (n > 1 ? 's' : '') : 'à venir'}</span></button>`; }).join('')}</div>
     <p class="hint">Les exercices sont créés automatiquement à partir des leçons de la classe. Ajoute une leçon dans l'onglet Leçons pour en avoir davantage.</p>`;
 }
+const srcButtons = (attrs) => `<div class="srcbtns">
+  <label class="btn soft filebtn">📁 Fichier<input class="impfile" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" multiple hidden ${attrs}></label>
+  <label class="btn soft filebtn">🖼️ Galerie<input class="impfile" type="file" accept="image/*" multiple hidden ${attrs}></label>
+  <label class="btn soft filebtn">📷 Photo<input class="impfile" type="file" accept="image/*" capture="environment" hidden ${attrs}></label></div>`;
+function evalGenerator(sub, c, lessons) {
+  if (ro()) return '';
+  const gid = classGid(c); const base = gid ? `data-gid="${esc(gid)}" data-n="${esc(c.niveau)}" data-mat="${esc(sub.id)}" data-label="${esc(labelFor(c))}" data-kind="eval"` : '';
+  const ok = lessons.filter((x) => genCount(x) >= 3);
+  const opts = (ok.length > 1 ? `<option value="sub:${esc(sub.id)}">Toutes mes leçons de ${esc(sub.nom.toLowerCase())}</option>` : '') + ok.map((x) => `<option value="id:${esc(x.id)}">${esc(x.title)}</option>`).join('');
+  const mine = contentsFor(c, gid).filter((x) => x.kind === 'eval' && x.matiere === sub.id && (!(x.niveaux || []).length || x.niveaux.includes(c.niveau)) && genCountText(genTextOf(x, c)) >= 3);
+  return `<div class="card evgen"><h3>📝 Générateur d'évaluation</h3><p class="muted">${esc(sub.nom)} · ${esc(c.niveau)}</p>
+    <p class="secttl">1 · À partir d'une leçon</p>
+    ${ok.length ? `<select id="evsrc" aria-label="Leçon">${opts}</select><button class="btn" data-a="evStart" style="margin-top:8px">🎯 Créer l'évaluation</button>` : '<p class="muted">Ajoute d\'abord une leçon dans l\'onglet Leçons.</p>'}
+    <p class="secttl">2 · Une évaluation vierge</p>${base ? srcButtons(base + ' data-blank="0"') : '<p class="muted">Choisis d\'abord la classe (onglet Classe).</p>'}
+    <p class="secttl">3 · Une évaluation déjà remplie</p>${base ? `<p class="muted">L'écriture de l'enfant est retirée : tu peux la refaire.</p>${srcButtons(base + ' data-blank="1"')}` : ''}
+    ${mine.length ? `<p class="secttl">Mes évaluations</p>${mine.map((x) => `<div class="card row"><div class="grow"><b>${esc(x.title)}</b></div><button class="btn small" data-a="genStart" ${genData(x, c)} data-mode="eval">🎯 Refaire</button></div>`).join('')}` : ''}</div>`;
+}
 function exosSubjectView(sub, c) {
   const sheets = sheetsOf(c, sub.id);
   const all = lessonsOf(c, sub.id);
   const lines = sheets.map((x) => { const n = genCount(x); const [, ic] = kindOf(x.kind);
     return `<div class="card"><div class="hwt"><span class="ic">${ic}</span><b>${esc(x.title)}</b></div><div class="meta"><span class="pill">Leçon · ${esc(sub.nom)}</span>${x.domaine ? `<span class="pill">${esc(x.domaine)}</span>` : ''}</div>
       ${n >= 3 ? genButtons(`data-id="${esc(x.id)}"`, n) : '<p class="hint">Pas assez de matière dans cette leçon pour créer des questions.</p>'}</div>`; }).join('');
-  return `${sub.id === 'maths' ? exercisesBlock(c) : ''}
+  return `${evalGenerator(sub, c, all)}${sub.id === 'maths' ? exercisesBlock(c) : ''}
     <div class="section-title">Créés à partir de mes leçons de ${esc(sub.nom.toLowerCase())}</div>
     ${all.length > 1 ? `<div class="card"><b>📚 Toutes mes leçons de ${esc(sub.nom.toLowerCase())}</b><p class="muted">Un mélange de toutes les leçons.</p>${genButtons(`data-sub="${esc(sub.id)}"`, genCountText(subjectText(c, sub.id)))}</div>` : ''}
     ${lines || `<div class="card"><p class="muted">Aucune leçon de ${esc(sub.nom.toLowerCase())} pour ${esc(c.niveau)} pour le moment. Ajoute-en une dans l'onglet Leçons : les exercices seront créés tout seuls.</p></div>`}`;
@@ -726,7 +743,7 @@ async function startWrite(ctx) {
 function importCtx(d) {
   const teacher = S.profile?.role === 'enseignant';
   const groups = teacher ? teacherGroupList().map((g) => ({ gid: g.gid, niveau: g.niveau })) : [];
-  return { gid: d.gid || '', niveau: d.n, matiere: d.mat || 'maths', label: d.label || '', kind: d.kind || '', teacher, groups };
+  return { gid: d.gid || '', niveau: d.n, matiere: d.mat || 'maths', label: d.label || '', kind: d.kind || '', blank: d.blank === '1', teacher, groups };
 }
 async function startImport(files, ctx) {
   if (!files.length) return;
@@ -734,9 +751,10 @@ async function startImport(files, ctx) {
   S.modal = { type: 'import', stage: 'read' }; render();
   const rJob = rosterJob(ctx);
   let r = { text: '', pages: [], notes: [] }; let ai = null;
-  if (!S.aiDown && canAi(files)) {
-    try { ai = await aiRead(files, SUBJECTS.map((x) => x.id), { onStep: (m) => { const e = document.getElementById('imp-step'); if (e) e.textContent = m; } }); r = { text: ai.text, pages: ai.pages, notes: [] }; }
-    catch (e) { S.aiDown = true; console.warn('Gemini indisponible', e); IMP.info = `Lecture avancée indisponible pour l'instant (${String(e.code || e.message || 'erreur').slice(0, 60)}) : lecture de secours utilisée.`; }
+  if (!canAi(files)) IMP.info = 'Lecture avancée non utilisée : elle ne lit que les photos (1 à 8 images). Lecture de secours utilisée.';
+  else {
+    try { ai = await aiRead(files, SUBJECTS.map((x) => x.id), { blank: ctx.blank, onStep: (m) => { const e = document.getElementById('imp-step'); if (e) e.textContent = m; } }); r = { text: ai.text, pages: ai.pages, notes: [] }; }
+    catch (e) { console.warn('Gemini indisponible', e); IMP.info = `Lecture avancée indisponible (${String(e.code || e.message || 'erreur').slice(0, 90)}) : lecture de secours utilisée.`; }
   }
   if (!ai) try {
     r = await readFiles(files, {
@@ -746,7 +764,10 @@ async function startImport(files, ctx) {
   } catch (e) { r.notes = ['Lecture impossible : ' + (e.message || 'erreur') + '.']; }
   if (S.modal?.type !== 'import' || !IMP) return;
   IMP.roster = await rJob;
+  let locLevels = [];
+  if (!ai) { locLevels = r.levels || []; r.text = stripLevels(r.text); if (ctx.blank) IMP.info = (IMP.info ? IMP.info + ' ' : '') + 'Avec la lecture de secours, l’écriture de l’enfant ne peut pas être retirée seule : supprimez ses réponses dans le texte avant d’enregistrer.'; }
   const head = ai?.titre || r.text.split('\n').find((l) => l.startsWith('## '))?.slice(3);
+  if (!ai) { const pt = findPour(r.pourText || '', true); if (pt) r.pour = pt; }
   if (ai && !ai.pour) {
     ai.pour = findPour(ai.pourTexte, true) || findPour(ai.text);
     if (!ai.pour) { try { ai.pour = findPour(await aiDate(ai), true); } catch { /* sans gravité */ } }
@@ -754,6 +775,8 @@ async function startImport(files, ctx) {
   const labelOnly = (t) => /^((CP|CE[12]|CM[12])[\s,/&-]*)+$/i.test(String(t || '').trim());
   if (ai && labelOnly(ai.titre)) ai.titre = '';
   const an = ai ? { pour: ai.pour, kind: ai.kind || (ai.pour ? 'devoir' : ''), matiere: ai.matiere, genericName: !ai.titre } : analyse(r.text, files[0].name);
+  if (!ai && r.pour) an.pour = r.pour;
+  if (!ai && an.pour && !an.kind) an.kind = 'devoir';
   if (ai) IMP.info = '✨ Lu avec Gemini. Relisez avant d’enregistrer : une erreur reste possible.';
   const guess = ctx.kind || an.kind || (/exercice|calcul|compl[eè]te|probl[eè]me/i.test(r.text) ? 'exercices' : /devoir/i.test(r.text) ? 'devoir' : 'lecon');
   const sentence = (t) => { const L = t.replace(/[^\p{L}]/gu, ''); return L && L === L.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; };
@@ -761,7 +784,7 @@ async function startImport(files, ctx) {
   const title = guess === 'devoir' && an.pour ? `Devoirs du ${new Date(an.pour + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}`
     : sentence(head || (an.genericName ? (guess === 'devoir' ? 'Devoirs' : 'Document') + ' du ' + today : files[0].name.replace(/\.[a-z0-9]+$/i, '').replace(/^[0-9a-f]{8}-/i, '').replace(/[_-]+/g, ' '))).slice(0, 100);
   IMP.pages = r.pages; IMP.notes = r.notes;
-  IMP.vals = { title, kind: guess, pour: an.pour || '', matiere: (ctx.kind === 'devoir' || !ctx.matiere) && an.matiere ? an.matiere : (ctx.matiere || 'maths'), domaine: '', niveaux: ai?.niveaux?.length && ai.niveaux.includes(ctx.niveau) ? ai.niveaux : [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
+  IMP.vals = { title, kind: guess, pour: an.pour || '', matiere: (ctx.kind === 'devoir' || !ctx.matiere) && an.matiere ? an.matiere : (ctx.matiere || 'maths'), domaine: '', niveaux: (ai?.niveaux?.length ? ai.niveaux : locLevels).includes(ctx.niveau) ? (ai?.niveaux?.length ? ai.niveaux : locLevels) : [ctx.niveau], precision: '', text: r.text, withPages: r.pages.length > 0 && r.pages.length <= 8, dest: 'classe', kidsOwn: [], groupsAll: ctx.gid ? [ctx.gid] : [], pick: [] };
   S.modal = { type: 'import', stage: 'review' }; render();
 }
 async function saveImport() {
@@ -831,11 +854,10 @@ function playView() {
   const fb = !ev && P.fb ? `${grid && P.fb.vals ? renderModel(grid, P.fb.vals, 'check') : ''}<p class="fb ${P.fb.ok ? 'ok' : 'ko'}">${P.fb.ok ? '✅ Bravo !' : `❌ Pas tout à fait. La bonne réponse : <b>${esc(showAnswer(it))}</b>`}</p>${!P.fb.ok && it.expl ? `<p class="muted">${esc(it.expl)}</p>` : ''}
     <button class="btn" data-a="playNext" autofocus>${P.i + 1 >= total ? 'Voir mon résultat' : 'Question suivante'}</button>` : '';
   const poseToggle = opOf(it) && it.type !== 'pose' && poseUseful(opOf(it)) && !(P.fb && !ev) ? `<button type="button" class="btn small ghost" data-a="playDirect">${S.direct ? '🧮 Poser le calcul' : '⌨️ Écrire seulement le résultat'}</button>` : '';
-  const op0 = grid ? opOf(it) : null;
   const input = P.fb && !ev ? '' : grid
-    ? `<form data-form="playAnswer">${op0?.note ? `<div class="guide note">${esc(op0.note)}</div>` : ''}${ev ? '' : '<div class="guide" id="pguide"></div>'}${renderModel(grid, P.vals || {}, 'edit', { live: !ev, pad: true })}<p class="hint">Touche une case, puis un chiffre en bas. Les petites cases servent aux retenues${grid.op === '×' ? ' : touche une retenue pour la barrer quand tu l\'as utilisée' : ''}.</p><button class="btn" type="submit">Valider</button></form>${poseToggle}`
+    ? `<form data-form="playAnswer">${renderModel(grid, P.vals || {}, 'edit', { live: !ev, pad: true })}<button class="btn" type="submit">Valider</button></form>${poseToggle}`
     : it.type === 'cmp'
-    ? `<div class="cmpbtns">${['<', '=', '>'].map((v) => `<button class="btn" data-a="playCmp" data-v="${v}">${v}</button>`).join('')}</div><p class="hint">Choisis : plus petit (<), égal (=) ou plus grand (>).</p>`
+    ? `<div class="cmpbtns">${['<', '=', '>'].map((v) => `<button class="btn" data-a="playCmp" data-v="${v}">${v}</button>`).join('')}</div>`
     : it.type === 'qcm' ? `<div class="opts">${it.opts.map((o, k) => `<button class="btn ghost" data-a="playOpt" data-k="${k}">${esc(o)}</button>`).join('')}</div>`
     : `<form data-form="playAnswer"><input id="pa" ${it.type === 'text' ? 'autocapitalize="none" spellcheck="false"' : 'inputmode="numeric"'} autocomplete="off" autofocus placeholder="Ta réponse"><button class="btn" type="submit">Valider</button></form>${poseToggle}`;
   const padOn = grid && !(P.fb && !ev);
@@ -1146,7 +1168,6 @@ function memberView(c) {
   return `<div class="card"><h3>${esc(c.niveau)} · ${esc(c.prenom)}</h3>
       <p><b>👩‍🏫 Enseignant(e) :</b> ${esc(ens)}</p>
       <p class="muted">Classe de ${esc(c.niveau)} · année ${esc(g.annee)}</p>
-      <p class="hint">Les autres parents de la classe n'ont qu'à choisir ${esc(g.enseignant)} dans l'application.</p>
       ${shareButton()}
       <button class="btn danger" data-a="leaveClass">Quitter cette classe</button></div>
     ${pending.length ? `<div class="card"><h3>Demandes pour ${esc(c.prenom)}</h3>
@@ -1391,6 +1412,11 @@ const actions = {
     render(); window.scrollTo(0, 0);
   },
   // Exercices ou évaluation générés à partir du texte d'un contenu (ou de toutes les leçons d'une matière)
+  evStart() {
+    const v = document.getElementById('evsrc')?.value || ''; if (!v) return;
+    const [k, id] = [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)];
+    actions.genStart({ dataset: { mode: 'eval', ...(k === 'sub' ? { sub: id } : { id }) } });
+  },
   genStart(t) {
     S.hist = [];
     const c = active(); if (!c) return; const mode = t.dataset.mode === 'eval' ? 'eval' : 'train';
@@ -1532,7 +1558,7 @@ function frError(e) {
 }
 
 /* ---------- événements ---------- */
-const RO_BLOCKED = new Set(['addChild', 'editChild', 'delChild', 'playStart', 'playAgain', 'yearUp', 'yearStay', 'leaveClass', 'teacherOpen', 'docDone', 'docDel', 'contentDel', 'joinSame', 'joinOther', 'approve', 'reject', 'cancelJoin', 'hwDone', 'hwWrite', 'genStart', 'playDirect']);
+const RO_BLOCKED = new Set(['addChild', 'editChild', 'delChild', 'playStart', 'playAgain', 'yearUp', 'yearStay', 'leaveClass', 'teacherOpen', 'docDone', 'docDel', 'contentDel', 'joinSame', 'joinOther', 'approve', 'reject', 'cancelJoin', 'hwDone', 'hwWrite', 'genStart', 'evStart', 'playDirect']);
 $app.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-a]');
   if (!t) return;

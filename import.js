@@ -35,7 +35,7 @@ function enhance(src) {
   for (let i = 0; i < d.length; i += 4) { const y = Math.max(0, Math.min(255, ((d[i] - lo) * 255 / span) | 0)); d[i] = d[i + 1] = d[i + 2] = y; }
   g.putImageData(im, 0, 0); return c;
 }
-async function ocr(canvas, log) { const w = await loadOcr(log); return clean((await w.recognize(enhance(canvas))).data.text || ''); }
+async function ocr(canvas, log, raw = false) { const w = await loadOcr(log); const t = (await w.recognize(enhance(canvas))).data.text || ''; return raw ? t : clean(t); }
 
 /* Nettoyage du texte lu sur une photo ou une capture d'écran : barres du téléphone, lignes parasites, codes mal lus */
 const NAVW = /^(accueil|messagerie|cahier|de|textes|mes|applis|menu)$/i;
@@ -85,6 +85,55 @@ export function analyse(raw, fileName = '') {
   const score = MATS.map(([id, re]) => [id, (t.match(new RegExp(re.source, 'g')) || []).length]).sort((a, b) => b[1] - a[1]);
   const generic = /^(img|image|screenshot|capture|photo|pxl|dsc|scan|signal|whatsapp|\d{4,})/i.test(String(fileName).replace(/^[0-9a-f]{8}-/i, ''));
   return { pour, kind: pour || /cahier de textes/.test(t) ? 'devoir' : '', matiere: score[0][1] ? score[0][0] : '', genericName: generic };
+}
+
+/* Niveaux écrits en tête d'un cahier de textes (« CM1 CM2 », parfois lus « CMI » ou « CM7 ») */
+export function levelsFrom(raw) {
+  const out = new Set(); const TOK = /(CP|CE|CM)\s?([0-9lI7|!]?)/gi;
+  for (const l of String(raw || '').split('\n')) {
+    const line = l.replace(/^#+\s*/, '').trim(); if (!line || line.length > 24) continue;
+    const toks = [...line.matchAll(TOK)]; if (!toks.length || line.replace(TOK, '').replace(/[\s,;/&+.-]|et/gi, '')) continue;
+    for (const m of toks) { const c = m[1].toUpperCase(); out.add(c === 'CP' ? 'CP' : c + (m[2] === '2' ? '2' : '1')); }
+  }
+  return [...out];
+}
+/* Retire du texte la ligne qui ne contient que les niveaux (« ## CM1 CM2 ») */
+export const stripLevels = (text) => String(text || '').split('\n').filter((l) => !levelsFrom(l).length).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+/* La date « Pour lun. 7 déc. » est écrite en blanc sur une pastille de couleur : la lecture normale la manque.
+   On repère la pastille (zone colorée pleine et allongée), on la rend en noir sur blanc, puis on la lit seule. */
+async function badgeText(src, log) {
+  const k = Math.min(1, 360 / src.width); const sw = Math.round(src.width * k); const sh = Math.round(src.height * k);
+  const sm = document.createElement('canvas'); sm.width = sw; sm.height = sh; const sg = sm.getContext('2d', { willReadFrequently: true }); sg.drawImage(src, 0, 0, sw, sh);
+  const d = sg.getImageData(0, 0, sw, sh).data; const sat = new Uint8Array(sw * sh);
+  const colored = (r, g, b) => { const mx = Math.max(r, g, b); return mx > 110 && (mx - Math.min(r, g, b)) / mx > 0.55; };
+  for (let i = 0; i < sw * sh; i++) sat[i] = colored(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) ? 1 : 0;
+  for (let y = 0; y < sh; y++) { let n = 0; for (let x = 0; x < sw; x++) n += sat[y * sw + x]; if (n > sw * 0.8) for (let x = 0; x < sw; x++) sat[y * sw + x] = 0; } // barre de titre
+  const seen = new Uint8Array(sw * sh); let best = null;
+  for (let i0 = 0; i0 < sw * sh; i0++) {
+    if (!sat[i0] || seen[i0]) continue;
+    const st = [i0]; seen[i0] = 1; let area = 0, x0 = sw, x1 = 0, y0 = sh, y1 = 0;
+    while (st.length) {
+      const i = st.pop(); const x = i % sw, y = (i / sw) | 0; area++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const j of [i - 1, i + 1, i - sw, i + sw]) if (j >= 0 && j < sw * sh && sat[j] && !seen[j] && Math.abs((j % sw) - x) <= 1) { seen[j] = 1; st.push(j); }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1; const fill = area / (bw * bh); const ratio = bw / bh;
+    if (area >= 60 && bh >= 8 && fill > 0.4 && ratio > 1.8 && ratio < 10 && (!best || area > best.area)) best = { area, x0, x1, y0, y1 };
+  }
+  if (!best) return '';
+  const pad = 2; const X0 = Math.max(0, Math.floor(best.x0 / k) - pad), Y0 = Math.max(0, Math.floor(best.y0 / k) - pad);
+  const W = Math.min(src.width - X0, Math.ceil((best.x1 - best.x0 + 1) / k) + pad * 2), H = Math.min(src.height - Y0, Math.ceil((best.y1 - best.y0 + 1) / k) + pad * 2);
+  const c = document.createElement('canvas'); c.width = W * 3; c.height = H * 3; const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high'; g.drawImage(src, X0, Y0, W, H, 0, 0, W * 3, H * 3);
+  const im = g.getImageData(0, 0, c.width, c.height); const px = im.data; const lums = [];
+  for (let i = 0; i < px.length; i += 4) if (colored(px[i], px[i + 1], px[i + 2])) lums.push((px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) | 0);
+  if (!lums.length) return '';
+  lums.sort((a, b) => a - b); const pill = lums[lums.length >> 1]; const cut = (pill + 255) / 2;
+  for (let i = 0; i < px.length; i += 4) { const y = px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114; const v = y > cut ? 0 : 255; px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255; }
+  g.putImageData(im, 0, 0);
+  const w = await loadOcr(log);
+  try { await w.setParameters({ tessedit_pageseg_mode: '7' }); const t = (await w.recognize(c)).data.text || ''; return t.trim(); }
+  finally { try { await w.setParameters({ tessedit_pageseg_mode: '3' }); } catch { /* sans gravité */ } }
 }
 
 function toCanvas(src, maxW) {
@@ -142,7 +191,7 @@ function gemModel() {
 const b64 = (blob) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
 const toJpeg = (cv) => new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.88));
 export const canAi = (files) => files.length > 0 && files.length <= 8 && files.every((f) => /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|heic)$/i.test(f.name || ''));
-export async function aiRead(files, subjects, { onStep } = {}) {
+export async function aiRead(files, subjects, { onStep, blank } = {}) {
   onStep?.('Lecture avancée de l’image…');
   const model = await gemModel(); const pages = []; const parts = [];
   for (const f of files) {
@@ -157,7 +206,7 @@ Réponds uniquement par un objet JSON : {"titre": string, "type": "devoir"|"leco
 - "texte" : recopie fidèle et complète du contenu scolaire, ligne par ligne, avec l'orthographe exacte, les nombres et les codes tels qu'écrits (par exemple VOC4, CALC5), les signes × ÷ + −. Garde une ligne par consigne, regroupée sous le nom de la matière quand elle est indiquée.
 - N'écris pas les éléments d'interface : heure, batterie, réseau, menus, boutons, flèches, « Devoir fait », « Cahier de textes », logos, noms de l'application.
 - Si le document indique « Pour lun. 7 déc. » (ou une date semblable), mets cette date dans "pour" (l'année est celle qui rapproche le plus de la date du jour) et un titre du type « Devoirs du lundi 7 décembre ».
-- Si un mot ou un nombre est illisible, écris [illisible] ; ne devine jamais.`;
+${blank ? '- Ce document est une évaluation déjà remplie par un enfant : recopie seulement ce qui est imprimé (consignes, énoncés, phrases à compléter). Ignore toute écriture à la main : réponses, ratures, corrections, notes, appréciations. À la place de chaque réponse, écris « …… ». Mets "type" à "eval".\n' : ''}- Si un mot ou un nombre est illisible, écris [illisible] ; ne devine jamais.`;
   onStep?.('Gemini lit le document…');
   const res = await model.generateContent([prompt, ...parts]);
   let raw = res.response.text().trim().replace(/^```(?:json)?|```$/g, '').trim(); let j;
@@ -176,7 +225,7 @@ export async function aiDate(ai) {
 
 /* Lit une sélection de fichiers et renvoie { text, pages: [aperçus], notes } — plusieurs fichiers = un seul contenu */
 export async function readFiles(files, { onStep, onPct } = {}) {
-  const parts = []; const pages = []; const notes = [];
+  const parts = []; const pages = []; const notes = []; let levels = []; let pourText = '';
   for (const f of files) {
     const name = f.name || 'fichier'; const type = f.type || '';
     onStep?.(`Lecture de ${name}…`);
@@ -185,7 +234,11 @@ export async function readFiles(files, { onStep, onPct } = {}) {
       const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' });
       const big = toCanvas(bmp, 2000); pages.push(thumb(big));
       onStep?.('Lecture du texte de la photo…');
-      try { parts.push(await ocr(big, onPct)); } catch (e) { notes.push(e.message); }
+      try {
+        const raw = await ocr(big, onPct, true); levels = [...new Set([...levels, ...levelsFrom(raw)])];
+        parts.push(clean(raw));
+        if (!findPour(raw) && !pourText) { onStep?.('Recherche de la date…'); try { pourText = await badgeText(big, onPct); } catch { /* facultatif */ } }
+      } catch (e) { notes.push(e.message); }
       continue;
     }
     if (/pdf$/i.test(type) || /\.pdf$/i.test(name)) {
@@ -207,7 +260,7 @@ export async function readFiles(files, { onStep, onPct } = {}) {
     }
     notes.push(`Format non pris en charge : ${name}`);
   }
-  return { text: tidy(parts.join('\n\n')), pages, notes: [...new Set(notes)] };
+  return { text: tidy(parts.join('\n\n')), pages, notes: [...new Set(notes)], levels, pourText };
 }
 
 /* Affichage : texte mis en forme -> HTML sûr */
