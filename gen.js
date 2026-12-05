@@ -9,6 +9,27 @@ const shuffle = (r, a) => { const b = [...a]; for (let i = b.length - 1; i > 0; 
 const ri = (r, a, b) => a + Math.floor(r() * (b - a + 1));
 const lo = (s) => String(s).toLowerCase().replace(/[’]/g, "'");
 
+/* Un texte tiré d'un PDF ou d'une photo peut être abîmé : on ne fabrique de question qu'avec une vraie phrase française */
+const VOW = /[aeiouyàâäéèêëîïôöùûüœ]/i;
+const SHORT = new Set('le la les un une de du des en et ou on il se ce au ne ni si sa ses son ma mes mon ta tu te me je à y a l d n s c qu par sur pas que qui est ont va vu eu lu ça là où aux ils nos vos'.split(' '));
+export function sane(t) {
+  const s = String(t || '');
+  if (/(?:\b\p{Lu}{3,}\b\s+){1}\p{Lu}{3,}\b/u.test(s)) return false; // suite de mots en majuscules (titre collé)
+  if ((s.match(/[.!?…]\s+\p{L}/gu) || []).length >= 1 && !/^[^.!?…]*[.!?…»)]?\s*$/.test(s)) return false; // plusieurs phrases collées
+  const caps = s.match(/(?<=\p{Ll}\s)\p{Lu}\p{Ll}+/gu) || []; // majuscule au milieu d'une phrase : un nom propre passe, pas deux ni un petit mot
+  if (caps.length > 1 || caps.some((w) => SHORT.has(w.toLowerCase()) || /^(pour|dans|avec|sous|vers|chez|entre|comme|mais|donc|quand|sans|dont)$/i.test(w))) return false;
+  const words = s.replace(/[.,;:!?«»"()…]/g, ' ').split(/\s+/).filter(Boolean);
+  if (words.length < 3) return false;
+  for (const w of words) {
+    const x = w.replace(/^[lLdDjJnNsScCmMtT]['’]/, ''); if (!x || /\d/.test(x)) continue;
+    if (/[^\p{L}'’-]/u.test(x)) return false;
+    if (x.length >= 3 && !VOW.test(x)) return false;
+    if (x.length <= 2 && !SHORT.has(x.toLowerCase())) return false;
+    if (/(.)\1\1/.test(x)) return false;
+  }
+  return true;
+}
+
 /* ---- calculs : on garde ceux du texte, et on en invente d'autres de même taille ---- */
 function arith(lines, r) {
   const out = []; const seen = new Set();
@@ -43,6 +64,7 @@ function defs(lines, r) {
     if (!m) continue;
     const term = m[1].trim(); const def = m[2].trim().replace(/\s+/g, ' ');
     if (term.split(' ').length > 3 || /^(exercice|défi|devoir|relire|à |a relire|pour|évaluation|cahier)/i.test(term)) continue;
+    if (def.length > 150 || !sane(def) || !sane(`${term} est ${term}`) && term.length > 2 && !VOW.test(term)) continue;
     list.push({ term, def });
   }
   const out = [];
@@ -78,7 +100,7 @@ function cloze(lines, r) {
     const t = l.trim();
     if (t.length < 40 || /^## /.test(t) || /^\d+\s*[.)]\s*$/.test(t)) continue;
     if (/^[\p{L}][\p{L}'’ -]{1,28}?\s*(?::|=|—|–)\s/u.test(t) || (t.match(/,/g) || []).length >= 3) continue;
-    if (/\d/.test(t) || !/[.!?»]$/.test(t)) continue; // vraies phrases seulement
+    if (/\d/.test(t) || !/[.!?»]$/.test(t) || !sane(t)) continue; // vraies phrases seulement
     const words = t.split(/\s+/); if (words.length < 6) continue;
     const idx = words.map((w, i) => ({ w: w.replace(/^[«("'’]+|[»)".,;:!?'’]+$/g, ''), i })).filter(({ w, i }) => i > 0 && /^\p{Ll}{5,}$/u.test(w) && !STOP.has(w));
     if (!idx.length) continue;

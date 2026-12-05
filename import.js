@@ -156,6 +156,9 @@ function linesFrom(items) {
   return rows.map((r) => r.parts.sort((a, b) => a.x - b.x).map((p) => p.s).join(' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
 }
 
+/* Lignes sans intérêt dans un PDF ou une photo : pieds de page, droits d'auteur, traits « = = = », bribes de figures */
+const junkLine = (l) => !/[\p{L}\p{N}]{2}/u.test(l) || /©|stock\.adobe|www\.|https?:|fichier\s*[•·]|séance\s*\d+\s*;/i.test(l) || (/^\p{L}{1,2}$/u.test(l) && !/\d/.test(l)) || (l.split(/\s+/).filter((w) => /^[=_~|<>.·•-]+$/.test(w)).length / l.split(/\s+/).length > 0.4);
+
 /* Remet le texte en forme : mots coupés recollés, paragraphes reconstitués, titres et listes repérés */
 export function tidy(raw) {
   const t = String(raw || '').replace(/\r/g, '').replace(/[  ]/g, ' ').replace(/[ \t]+/g, ' ').replace(/(\p{L})-\n(\p{Ll})/gu, '$1$2');
@@ -164,6 +167,7 @@ export function tidy(raw) {
   const isItem = (l) => /^(\d+\s*[.)]|[-•*–]\s|[A-Za-z]\s*[.)]\s|ex(ercice)?s?\s*\d)/i.test(l);
   const isHead = (l) => { const L = l.replace(/[^\p{L}]/gu, ''); return L.length >= 3 && l.length <= 70 && L === L.toUpperCase() && !/[.!?]$/.test(l); };
   for (let l of t.split('\n').map((x) => x.trim())) {
+    if (l && junkLine(l)) continue;
     if (!l) { flush(); if (out.length && out.at(-1) !== '') out.push(''); continue; }
     if (isHead(l)) { flush(); if (out.length && out.at(-1) !== '') out.push(''); out.push('## ' + l); continue; }
     if (isItem(l)) { flush(); cur = l; continue; }

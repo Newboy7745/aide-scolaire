@@ -843,16 +843,21 @@ function playView() {
   const bar = `<div class="bar"><i style="width:${Math.round((Math.min(P.i + (P.fb ? 1 : 0), total) / total) * 100)}%"></i></div>`;
   if (finished) {
     const ok = P.answers.filter((a) => a.ok).length; const note = Math.round((ok / total) * 40) / 2;
-    const wrong = P.answers.map((a, k) => (a.ok ? '' : `<div class="corr"><b>${k + 1}.</b> ${esc(P.items[k].q.replace(/\n/g, ' '))}<br>Ta réponse : <span class="red"><s>${esc(fmtAns(P.items[k], a.v) || '—')}</s></span> → <b>${esc(showAnswer(P.items[k]))}</b>${(() => { const g = a.vals && gridOf(P.items[k]); return g ? renderModel(g, a.vals, 'check') : ''; })()}${P.items[k].expl ? `<br><span class="muted">${esc(P.items[k].expl)}</span>` : ''}</div>`)).join('');
+    if (P.review) {
+      const rows = P.items.map((q, k) => { const a = P.answers[k]; if (!a) return ''; const g = a.vals && gridOf(q); const sh = !!(P.shown || {})[k] || a.ok;
+        return `<div class="corr${a.ok ? ' good' : ''}"><b>${k + 1}.</b> ${esc(q.q.replace(/\n/g, ' '))}<br>${a.ok ? '✅' : '❌'} Ta réponse : <b class="${a.ok ? '' : 'red'}">${esc(fmtAns(q, a.v) || '—')}</b>${g ? renderModel(g, a.vals, 'check', { reveal: !!(P.shown || {})[k] }) : ''}
+          ${!a.ok && !sh ? `<br><button class="btn small ghost" data-a="revShow" data-k="${k}">👁️ Voir la réponse</button>` : ''}${!a.ok && sh ? `<br>Réponse : <b>${esc(showAnswer(q))}</b>${q.expl ? `<br><span class="muted">${esc(q.expl)}</span>` : ''}` : ''}</div>`; }).join('');
+      return `${head}<main class="main"><button class="btn ghost" data-a="revBack">← Retour au résultat</button><div class="section-title">Mon travail</div>${rows}<button class="btn ghost" data-a="playQuit">Quitter</button></main>`;
+    }
     return `${head}<main class="main">${bar}<div class="card empty"><div class="big">${ok / total >= 0.8 ? '🏆' : ok / total >= 0.5 ? '👏' : '💪'}</div>
       <h3>${ev ? `Note : ${note} / 20` : `${ok} / ${total}`}</h3><p class="muted">${ok} bonne${ok > 1 ? 's' : ''} réponse${ok > 1 ? 's' : ''} sur ${total}${ev ? ' · enregistré avec la date et le parent' : ''}.</p>
       ${ok === total ? '<p class="muted">Aucune faute, bravo !</p>' : ''}</div>
-      ${wrong ? `<div class="section-title">À corriger</div>${wrong}` : ''}
+      <button class="btn" data-a="revWork">📖 Revoir mon travail</button>
       <button class="btn" data-a="playAgain">${ev ? 'Refaire une évaluation' : 'Rejouer avec de nouvelles questions'}</button><button class="btn ghost" data-a="playQuit">Retour</button></main>`;
   }
   const grid = gridOf(it);
-  const fb = !ev && P.fb ? `${grid && P.fb.vals ? renderModel(grid, P.fb.vals, 'check') : ''}<p class="fb ${P.fb.ok ? 'ok' : 'ko'}">${P.fb.ok ? '✅ Bravo !' : `❌ Pas tout à fait. La bonne réponse : <b>${esc(showAnswer(it))}</b>`}</p>${!P.fb.ok && it.expl ? `<p class="muted">${esc(it.expl)}</p>` : ''}
-    <button class="btn" data-a="playNext" autofocus>${P.i + 1 >= total ? 'Voir mon résultat' : 'Question suivante'}</button>` : '';
+  const fb = !ev && P.fb ? `${grid && P.fb.vals ? renderModel(grid, P.fb.vals, 'check', { reveal: !!P.fb.show }) : ''}<p class="fb ${P.fb.ok ? 'ok' : 'ko'}">${P.fb.ok ? '✅ Bravo !' : '❌ Pas tout à fait.'}${!P.fb.ok && P.fb.show ? ` La bonne réponse : <b>${esc(showAnswer(it))}</b>` : ''}</p>${!P.fb.ok && P.fb.show && it.expl ? `<p class="muted">${esc(it.expl)}</p>` : ''}
+    ${!P.fb.ok && !P.fb.show ? '<button class="btn ghost" data-a="showAns">👁️ Voir la réponse</button>' : ''}<button class="btn" data-a="playNext" autofocus>${P.i + 1 >= total ? 'Voir mon résultat' : 'Question suivante'}</button>` : '';
   const poseToggle = opOf(it) && it.type !== 'pose' && poseUseful(opOf(it)) && !(P.fb && !ev) ? `<button type="button" class="btn small ghost" data-a="playDirect">${S.direct ? '🧮 Poser le calcul' : '⌨️ Écrire seulement le résultat'}</button>` : '';
   const input = P.fb && !ev ? '' : grid
     ? `<form data-form="playAnswer">${renderModel(grid, P.vals || {}, 'edit', { live: !ev, pad: true })}<button class="btn" type="submit">Valider</button></form>${poseToggle}`
@@ -865,19 +870,7 @@ function playView() {
 }
 const PAD = `<div class="pad" aria-label="Chiffres">${[1, 2, 3, 4, 5].map((d) => `<button type="button" data-pad="${d}">${d}</button>`).join('')}<button type="button" class="del" data-pad="del">Effacer</button>${[6, 7, 8, 9, 0].map((d) => `<button type="button" data-pad="${d}">${d}</button>`).join('')}<button type="button" class="del" data-pad="next">Suivant</button></div>`;
 // Bulle d'aide et couleurs des cases (entraînement seulement : jamais en évaluation)
-function updateGuide() {
-  const f = $app.querySelector('form[data-form=playAnswer]'); if (!f) return;
-  f.querySelectorAll('input.in[data-ex]:not([data-opt])').forEach((i) => { i.classList.toggle('okc', i.value !== '' && i.value === i.dataset.ex); i.classList.toggle('koc', i.value !== '' && i.value !== i.dataset.ex); });
-  const gd = $app.querySelector('#pguide'); if (!gd) return;
-  const ins = [...f.querySelectorAll('input.in[data-seq]:not([data-opt])')].filter((i) => i.dataset.seq !== '0').sort((a, b) => a.dataset.seq - b.dataset.seq);
-  const bad = ins.find((i) => i.value !== '' && i.value !== i.dataset.ex);
-  const foc = document.activeElement; const cur = foc?.matches?.('input.in[data-g]') && foc.value === '' ? foc : null;
-  const next = ins.find((i) => i.value === '' && i.dataset.ex !== '');
-  gd.classList.remove('bad', 'ok');
-  if (bad) { gd.classList.add('bad'); gd.textContent = 'Oups, cette case n\'est pas juste. ' + (bad.dataset.g || ''); }
-  else if (cur || next) gd.textContent = (cur || next).dataset.g || 'Remplis la case.';
-  else { gd.classList.add('ok'); gd.textContent = 'Tout est rempli ! Appuie sur Valider.'; }
-}
+function updateGuide() { /* les cases ne se colorent qu'après Valider */ }
 async function playSave(done) {
   const P = S.play; const c = S.children.find((k) => k.id === P.childId); if (!c) return;
   const ok = P.answers.filter((a) => a.ok).length; const prev = progOf(c, P.key);
@@ -1431,6 +1424,10 @@ const actions = {
       meta: { ic: mode === 'eval' ? '🎯' : '✏️', nom: (mode === 'eval' ? 'Évaluation : ' : '') + src.title, ctx: ctxOf(t.dataset, src) } };
     render(); window.scrollTo(0, 0);
   },
+  showAns() { if (S.play?.fb) { S.play.fb.show = true; render(); } },
+  revWork() { S.play.review = true; render(); window.scrollTo(0, 0); },
+  revBack() { S.play.review = false; render(); window.scrollTo(0, 0); },
+  revShow(t) { S.play.shown = { ...(S.play.shown || {}), [t.dataset.k]: true }; render(); },
   playQuit() { S.play = null; render(); },
   playAgain() { const P = S.play; S.play = null; if (P.src) actions.genStart({ dataset: P.src }); else actions.playStart({ dataset: { id: P.serie } }); },
   async playNext() { S.play.i += 1; S.play.fb = null; const fin = S.play.i >= S.play.items.length; render(); if (fin) await playSave(true); },

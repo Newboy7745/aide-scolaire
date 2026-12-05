@@ -173,6 +173,7 @@ export function renderModel(m, vals = {}, mode = 'edit', opts = {}) {
     else if (v === '' && c.opt && !c.lead) { show = ''; st = ''; }
     else if (v === ex || (v === '' && ex === '')) { st = 'ok'; show = ex; }
     else if (v === '0' && ex === '' && c.lead) { st = 'ok'; show = '0'; }
+    else if (opts.reveal === false) { st = 'ko'; show = v; hint = ''; }
     else { st = 'ko'; show = ex; hint = v ? `<s>${esc(v)}</s>` : ''; }
     return `<span class="${cls.join(' ')} ${st}">${hint}${esc(show)}</span>`;
   };

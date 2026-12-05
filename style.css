@@ -311,7 +311,16 @@ input.pc.in.koc { border-color: #B42323; background: #FDE8E8; color: #B42323; }
 .pad { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: #fff; border-top: 3px solid var(--gold); padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; box-shadow: 0 -8px 24px rgba(0,0,0,.15); }
 .pad button { height: 54px; border: 0; border-radius: 14px; background: #FFF1E3; color: #6B2C00; font: 700 26px inherit; font-family: inherit; }
 .pad button.del { background: #E4EAF3; color: var(--navy); font-size: 14px; }
-main.has-pad { padding-bottom: 190px; }
+main.has-pad { padding-bottom: 280px; }
+.qcard form .btn, .qcard > .btn { margin-top: 18px; }
+.qcard .pg { margin: 22px auto 14px; }
+.qcard .btn.small.ghost { margin-top: 14px; }
+.qcard .fb { margin: 18px 0 14px; }
+.qcard .secttl { margin-bottom: 14px; }
+.qcard + .qcard, .corr + .corr { margin-top: 14px; }
+.evgen .secttl { margin: 22px 0 10px; }
+.corr { margin: 14px 0; padding: 14px; }
+.corr .pg { margin: 14px auto 6px; }
 .pc.free.st { text-decoration: line-through; color: #aaa; }
 
 .lk { color: #1F5FBF; font-weight: 700; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
