@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Évaluation : Les déterminants et le groupe nominal</title>
+<meta name="claude:search" content="Évaluation de grammaire CM1 : les déterminants et le groupe nominal (Gram 4 et 6)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Caveat:wght@600;700&family=Fredoka:wght@500;600&display=swap">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f2fafa; --paper:#ffffff; --ink:#1c2230; --muted:#5b6275; --line:#cfe6e6;
+  --blue:#0f8b8d; --blue-d:#0b6466; --blue-soft:#e0f4f4; --hero1:#0f8b8d; --hero2:#3aa76d;
+  --orange:#f6c27a; --pen:#1d3f9a; --red:#d12b2b; --red-soft:#fdeaea; --ok:#1f8a4c; --ok-soft:#e3f5ea; --sel:#f2a900;
+  --f-head:"Fredoka","Trebuchet MS",system-ui,sans-serif;
+  --f-body:"Andika","Trebuchet MS",system-ui,sans-serif;
+  --f-pen:"Caveat","Segoe Script","Bradley Hand",cursive;
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 var(--f-body);padding-bottom:env(safe-area-inset-bottom,0px)}
+button{font:inherit;cursor:pointer;border:none;border-radius:10px}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+.hero{background:linear-gradient(120deg,var(--hero1),var(--hero2));color:#fff;padding:calc(18px + env(safe-area-inset-top,0px)) 18px 46px;position:relative}
+.hero:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:30px;background:var(--bg);border-radius:60% 40% 0 0/100% 100% 0 0}
+.hero .in{max-width:760px;margin:0 auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.tag{background:#fff;color:var(--blue-d);font-family:var(--f-head);padding:3px 12px;border-radius:6px;transform:rotate(-3deg);font-size:1.05rem}
+.hero h1{font-family:var(--f-head);font-weight:600;font-size:1.9rem;margin:0;flex:1 1 220px;text-wrap:balance;line-height:1.15}
+.hero p{margin:0;flex:1 1 100%;opacity:.95;font-size:.95rem}
+.wrap{max-width:760px;margin:0 auto;padding:6px 14px 80px;display:flex;flex-direction:column;gap:18px;padding-right:34px}
+.box{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.box h2{font-family:var(--f-head);font-weight:600;font-size:1.2rem;margin:0;color:var(--blue-d)}
+.how{margin:0;color:var(--muted);font-size:.95rem}
+.score{position:sticky;top:0;z-index:20;flex-direction:row;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:9px 14px;font-size:.92rem;box-shadow:0 4px 14px rgba(20,30,60,.12);margin-top:0}
+.pill{padding:2px 10px;border-radius:999px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.g{background:var(--ok-soft);color:var(--ok)} .pill.r{background:var(--red-soft);color:var(--red)} .pill.t{background:#1c2230;color:#fff}
+details.cours,details.rap{background:var(--paper);border:1px solid var(--line);border-radius:14px}
+details.cours>summary{font-family:var(--f-head);font-size:1.15rem;color:var(--blue-d);padding:14px 16px;cursor:pointer}
+details.cours[open]>summary{border-bottom:1px solid var(--line)}
+.coursb{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
+details.rap{background:var(--blue-soft);border-color:var(--line);border-radius:10px;margin:2px 0 4px}
+details.rap>summary{padding:8px 12px;font-weight:700;color:var(--blue-d);cursor:pointer;font-size:.95rem}
+.rapb{padding:4px 12px 12px;display:flex;flex-direction:column;gap:10px;font-size:.95rem}
+.rapb p,.coursb p{margin:0}
+.rapb ul{margin:0;padding-left:20px}
+.q-pill{display:inline-block;background:var(--paper);border:2px solid var(--orange);border-radius:999px;padding:3px 14px;font-weight:700;font-size:.95rem;align-self:flex-start}
+.coursimg{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);display:block;background:#fff}
+.figq{display:flex;justify-content:center;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:6px}
+.figq svg{width:100%;max-width:340px;height:auto;display:block}
+.figq.sm svg{max-width:210px}
+.ex-eg{color:var(--blue-d);font-style:italic;font-weight:700}
+.sheetx{position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px 16px 40px;display:flex;flex-direction:column;gap:10px;
+  background-image:repeating-linear-gradient(to bottom,transparent 0 31px,#e0efef 31px 32px);box-shadow:0 2px 8px rgba(20,30,60,.06)}
+.sheetx:before{content:"";position:absolute;left:26px;top:0;bottom:0;width:2px;background:#f2b6b6}
+.sheetx>*{position:relative}
+.exh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-right:70px}
+.exn{background:var(--blue);color:#fff;font-family:var(--f-head);padding:2px 12px;border-radius:6px;font-size:.95rem;transform:rotate(-2deg)}
+.exh h2{font-family:var(--f-head);font-weight:600;font-size:1.15rem;margin:0;color:var(--blue-d);flex:1 1 180px;text-wrap:balance}
+.redno{position:absolute;right:-6px;top:-10px;width:72px;height:72px;border:3px solid var(--red);border-radius:50%;display:grid;place-items:center;font-family:var(--f-pen);font-weight:700;color:var(--red);font-size:1.9rem;line-height:1;transform:rotate(-8deg);background:rgba(255,255,255,.85);pointer-events:none}
+.redno small{font-size:1.1rem;display:block;text-align:center;line-height:.8}
+.list{display:flex;flex-direction:column;gap:6px;margin-top:2px}
+.it{padding:7px 10px;border-radius:10px;border:2px solid transparent;display:flex;flex-direction:column;gap:5px;background:rgba(255,255,255,.78)}
+.it.ok{border-color:var(--ok);background:var(--ok-soft)}
+.it.bad{border-color:var(--red);background:var(--red-soft)}
+.it .q{display:flex;gap:8px;align-items:baseline;line-height:2}
+.it .n{color:var(--blue);font-family:var(--f-head);min-width:1.4em}
+.sent{flex:1;min-width:0}
+input.blank{font:700 1.05rem var(--f-body);color:var(--pen);border:none;border-bottom:2.5px dotted #9aa3c9;background:#e0f4f4;border-radius:6px 6px 0 0;padding:2px 8px;margin:0 3px;text-align:center;max-width:100%}
+input.blank:focus{outline:none;border-bottom-color:var(--blue);background:#fff}
+.it.ok input.blank{color:var(--ok);border-bottom-color:var(--ok);background:transparent}
+.it.bad input.blank{border-bottom-color:var(--red)}
+input.blank.struck{color:var(--red);text-decoration:line-through;text-decoration-thickness:2px;background:transparent}
+.corr{font-family:var(--f-pen);font-weight:700;color:var(--red);font-size:1.6rem;line-height:1;margin-left:4px;display:inline-block;transform:rotate(-2deg)}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{font-size:.98rem;padding:6px 14px;border-radius:999px;border:2px solid var(--line);background:#fafbff;color:var(--ink);text-align:left}
+.opt[aria-pressed="true"]{border-color:var(--blue);background:var(--blue-soft);font-weight:700}
+.opt.wrong{border-color:var(--red);color:var(--red);text-decoration:line-through;background:transparent}
+.opt.right{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);font-weight:700}
+.opt:disabled{cursor:default}
+.fb{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fb:empty{display:none}
+.try{font-size:.82rem;padding:2px 9px;border-radius:999px;border:1.5px solid;font-weight:700}
+.try.no{color:var(--red);border-color:var(--red);background:#fff}
+.try.yes{color:var(--ok);border-color:var(--ok);background:#fff}
+.pen{flex:1 1 100%;font-family:var(--f-pen);font-weight:700;font-size:1.35rem;line-height:1.2;color:var(--red)}
+.expl{flex:1 1 100%;font-size:.9rem;color:var(--blue-d);background:var(--blue-soft);border-radius:8px;padding:5px 9px}
+.exfoot{display:flex;flex-direction:column;gap:8px;border-top:2px dashed var(--line);padding-top:10px}
+.exprog{font-weight:700;color:var(--muted);font-size:.93rem}
+.exfoot.done .exprog{color:var(--ok)}
+.verify{background:var(--blue);color:#fff;font-family:var(--f-head);font-size:1.12rem;padding:11px 16px;border-radius:12px}
+.verify:disabled{opacity:.45;cursor:not-allowed}
+.msg{font-weight:700;font-size:.93rem;min-height:1.2em} .msg.bad{color:var(--red)} .msg.ok{color:var(--ok)}
+.ana{background:#fffdf4;border:2px solid #f0d58c;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.anah{display:flex;gap:12px;align-items:center}
+.circ{flex:none;width:68px;height:68px;border:3px solid var(--red);border-radius:50%;display:grid;place-items:center;font-family:var(--f-pen);font-weight:700;font-size:1.7rem;color:var(--red);transform:rotate(-6deg);background:#fff}
+.anah b{font-family:var(--f-head);font-weight:600;color:var(--blue-d)}
+.ana ul{margin:0;padding-left:20px;font-size:.93rem}
+.ana .good{color:var(--ok)} .ana .rv{color:var(--red)}
+.ana h4{margin:2px 0 0;font-size:.9rem;text-transform:uppercase;letter-spacing:.05em}
+.voice{display:inline-flex;gap:6px;align-items:center;background:var(--blue-soft);color:var(--blue-d);border:2px solid var(--blue);padding:4px 12px;border-radius:999px;font-weight:700;font-size:.9rem;align-self:flex-start}
+.voice svg{width:18px;height:18px}
+.voice.playing{background:var(--blue);color:#fff}
+.seeBtn{background:var(--red);color:#fff;font-family:var(--f-head);font-size:1.2rem;padding:14px 18px;border-radius:14px}
+.result{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;padding-block:6px}
+.grade{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;text-align:center;background:var(--ok);color:#fff;font-family:var(--f-head)}
+.grade b{font-size:3.1rem;line-height:1;display:block}
+.grade span{font-size:1.05rem;opacity:.92}
+.grade.mid{background:var(--sel);color:#2a1d00} .grade.low{background:var(--red)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.stats div{background:var(--bg);border-radius:10px;padding:8px 4px}
+.stats b{display:block;font-size:1.4rem}
+.stats small{color:var(--muted);font-size:.8rem}
+.comment{margin:0;font-family:var(--f-pen);font-weight:700;color:var(--red);font-size:1.6rem;line-height:1.2;text-align:center;text-wrap:balance}
+.big{background:var(--blue);color:#fff;font-family:var(--f-head);font-size:1.1rem;padding:12px 16px;border-radius:12px}
+.big:disabled{opacity:.45}
+.ghost{background:var(--bg);color:var(--ink);border:2px solid var(--line);padding:7px 12px;font-weight:700}
+.share{border:2px solid var(--blue)}
+.share .row2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.share input{flex:1 1 220px;min-width:0;font:inherit;font-size:.9rem;padding:9px;border:2px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.parent .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.parent input,.parent select{font:inherit;padding:8px;border:2px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);max-width:100%}
+.parent input{width:8em;letter-spacing:.2em}
+.parent select{flex:1 1 12em;min-width:0}
+.go{background:var(--blue);color:#fff;padding:8px 14px;font-weight:700}
+.sheet{background:#fffdf7;color:#1d2433;border:1px solid #d9d2bf;border-radius:6px;padding:18px 14px 22px 30px;box-shadow:0 6px 18px rgba(0,0,0,.12);font-size:15px;line-height:1.45;position:relative;overflow:hidden;
+  background-image:repeating-linear-gradient(#fffdf7 0 27px,#e7eef8 27px 28px)}
+.sheet:before{content:"";position:absolute;left:16px;top:0;bottom:0;width:2px;background:#f0b4b4}
+.sheet>*{position:relative}
+.sh-top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.sh-id dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:0 10px;font-size:.92rem}
+.sh-id dt{color:#6b6556} .sh-id dd{margin:0;font-weight:700}
+.stamp{width:104px;height:104px;border-radius:50%;border:4px solid #c62828;color:#c62828;display:grid;place-items:center;text-align:center;transform:rotate(-8deg);font-family:var(--f-pen);background:rgba(255,255,255,.6);flex:none}
+.stamp b{font-size:2.6rem;line-height:.9;display:block}.stamp span{font-size:1.2rem}
+.sh-title{font-family:var(--f-head);font-size:1.2rem;margin:14px 0 6px;color:var(--blue-d)}
+.sh-h{font-family:var(--f-head);font-size:1rem;margin:16px 0 6px;color:var(--blue-d)}
+.sh-tbl{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.88rem;background:#fff}
+.sh-tbl th,.sh-tbl td{border:1px solid #cfc8b4;padding:5px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.sh-tbl th:nth-child(2),.sh-tbl td.n{width:4.6em}.sh-tbl th:nth-child(3){width:34%}
+.sh-tbl th{background:#f3eedf} .sh-tbl td.n{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lvl{display:inline-block;padding:1px 8px;border-radius:12px;font-weight:700;font-size:.78rem}
+.lvl.a{background:#dff3e6;color:#17733f}.lvl.b{background:#fff0cc;color:#8a5a00}.lvl.c{background:#fde2e0;color:#b3261e}
+.sh-err{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+.sh-err li{background:#fff;border:1px solid #e3dccb;border-left:4px solid #c62828;border-radius:4px;padding:6px 8px}
+.sh-err .e{color:#c62828;font-weight:700}.sh-err .g{color:#17733f;font-weight:700}.sh-err .m{color:#6b6556}
+.ink{font-family:var(--f-pen);font-weight:700;color:#b3261e;font-size:1.45rem;line-height:1.2;margin:4px 0 0}
+.ink p{margin:0 0 6px}
+.sh-sign{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
+.sh-sign>div{flex:1 1 220px;min-width:0;font-size:.85rem;font-weight:700;color:var(--blue-d)}
+@media (max-width:480px){.sheetx{padding-left:34px}.sheetx:before{left:22px}.hero h1{font-size:1.6rem}}
+html,body{touch-action:pan-y}
+#sb{position:fixed;right:0;top:0;bottom:0;width:30px;z-index:60;touch-action:none;background:linear-gradient(to right,transparent,rgba(15,139,141,.12))}
+#sb:before{content:"";position:absolute;right:11px;top:8px;bottom:8px;width:6px;border-radius:3px;background:rgba(15,139,141,.25)}
+#sbt{position:absolute;right:3px;width:24px;min-height:64px;border-radius:12px;background:var(--blue);opacity:.85;box-shadow:0 2px 8px rgba(0,0,0,.3);display:grid;place-items:center;color:#fff;font-size:12px;line-height:1;letter-spacing:-1px}
+#sbt.drag{opacity:1;background:var(--blue-d)}
+.navx{flex-direction:row;flex-wrap:wrap;gap:8px;align-items:center}
+.navx b{width:100%;font-family:var(--f-head);font-weight:500;color:var(--blue-d)}
+.navx button{min-width:44px;height:44px;border-radius:12px;background:#fafbff;border:2px solid var(--line);font-family:var(--f-head);font-size:1.05rem;color:var(--ink)}
+.navx button.p{background:var(--blue-soft);border-color:var(--blue)}
+.navx button.d{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.score.free{position:static;box-shadow:none}
+.namebox{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.namebox input{font:700 1.1rem var(--f-body);padding:8px 12px;border:2px solid var(--line);border-radius:10px;color:var(--pen);flex:1 1 140px;min-width:0;max-width:260px}
+.chr{display:inline-flex;gap:6px;align-items:center}
+.chbtn{width:36px;height:36px;border-radius:50%;background:#1c2230;color:#fff;font-size:1rem;display:inline-grid;place-items:center;padding:0}
+.chbtn.play{background:var(--ok)}
+.pinb{background:var(--blue-soft);color:var(--blue-d);border:2px solid var(--blue);padding:4px 10px;font-weight:700;font-size:.85rem;border-radius:999px}
+.pauseForm{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:.9rem}
+.pauseForm input{font:inherit;width:6em;padding:6px;border:2px solid var(--line);border-radius:8px;letter-spacing:.2em}
+.pausebar{background:#1c2230;color:#fff;border-radius:10px;padding:10px 12px;text-align:center;font-weight:700}
+.sigb{display:flex;flex-direction:column;gap:4px}
+.sigpad{display:block;width:100%;height:120px;background:#fff;border:1.5px dashed #b9b19c;border-radius:8px;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none}
+.sigclr{align-self:flex-start;background:#f3eedf;color:#6b6556;border:1px solid #cfc8b4;border-radius:999px;padding:3px 12px;font-size:.82rem}
+@media print{.score,.hero,.verify{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="in">
+  <span class="tag">GRAM 4 et 6</span>
+  <h1 id="h1">Évaluation : Les déterminants et le groupe nominal</h1>
+  <p>Évaluation : chaque exercice se corrige avec le stylo rouge, puis tu reçois une analyse de tes réponses.</p>
+</div></header>
+
+<main class="wrap">
+  <div class="box namebox"><label for="who"><b>Prénom de l'élève</b></label><input id="who" type="text" autocomplete="off" maxlength="30" placeholder="Prénom" aria-label="Prénom de l'élève"><span class="how" style="flex:1 1 100%">Ce prénom est utilisé par la voix, les commentaires et la fiche d'évaluation.</span></div>
+
+  <section class="box share" id="shareBox">
+    <h2>Partager l'évaluation</h2>
+    <p class="how">Envoie ce lien pour refaire exactement la même évaluation, avec les mêmes questions, sur un autre téléphone, une tablette ou un ordinateur. Chaque appareil garde ses propres réponses.</p>
+    <button type="button" class="big" id="shareBtn">📤 Partager l'évaluation</button>
+    <div class="row2" id="shareRow" hidden><input id="shareLink" type="text" readonly aria-label="Lien de l'évaluation"><button type="button" class="ghost" id="copyBtn">Copier le lien</button></div>
+    <div class="msg" id="shareMsg" role="status"></div>
+  </section>
+
+  <div class="box score">
+    <span>Du 1er coup <span class="pill g" id="sFirst">0</span></span>
+    <span>Trouvées <span class="pill g" id="sDone">0</span></span>
+    <span>Erreurs <span class="pill r" id="sErr">0</span></span>
+    <span class="chr">Temps <b class="pill t" id="chrono">00 min 00 s</b><button type="button" class="chbtn" id="pauseBtn" aria-label="Mettre le chrono en pause">⏸</button></span>
+    <button type="button" class="pinb" id="pinBtn">📌 Barre fixée</button>
+    <form class="pauseForm" id="pauseForm" hidden autocomplete="off"><span>Code parent pour la pause :</span><input id="pauseCode" type="password" inputmode="numeric" aria-label="Code parent"><button type="submit" class="go">Pause</button><button type="button" class="ghost" id="pauseCancel">Annuler</button><span class="msg" id="pauseMsg"></span></form>
+  </div>
+  <div class="pausebar" id="pauseBanner" hidden>Chrono en pause. Appuie sur le bouton lecture ▶ pour reprendre.</div>
+
+  <details class="cours" id="coursAll"><summary>Relire tout mon cours</summary><div class="coursb" id="coursBody"></div></details>
+
+  <nav class="box navx" id="nav" aria-label="Aller à un exercice"></nav>
+
+  <div id="exs" style="display:flex;flex-direction:column;gap:18px"></div>
+
+  <section class="box" id="rendre">
+    <h2>Rendre ma copie</h2>
+    <p class="how">Tu peux rendre ta copie quand tu veux. Les questions sans réponse comptent comme fausses, et tu ne pourras plus modifier tes réponses. Ta note sur 20 compte seulement tes <b>premières réponses</b>.</p>
+    <button type="button" class="seeBtn" id="seeBtn">Rendre ma copie et voir ma note</button>
+    <div class="msg" id="finalMsg" role="status"></div>
+    <div id="resultBox" hidden>
+      <div class="result"><div class="grade" id="grade"><div><b id="gradeNum">0</b><span>/ 20</span></div></div></div>
+      <div class="stats">
+        <div><b id="fFirst">0</b><small>du 1er coup</small></div>
+        <div><b id="fLater">0</b><small>trouvées ensuite</small></div>
+        <div><b id="fErr">0</b><small>erreurs en tout</small></div>
+      </div>
+      <p class="comment" id="comment"></p>
+      <div style="display:flex;justify-content:center"><button type="button" class="voice" id="gradeVoice"></button></div>
+    </div>
+  </section>
+
+  <section class="box">
+    <h2>Correction</h2>
+    <p class="how" id="corrHow">La correction complète (toutes les bonnes réponses en rouge, avec les explications) sera disponible quand tu auras rendu ta copie.</p>
+    <button type="button" class="big" id="showCorr" disabled>Afficher la correction</button>
+  </section>
+
+  <section class="box">
+    <h2>Fiche d'évaluation</h2>
+    <p class="how">Une fiche comme celle de la maîtresse : note, résultats par exercice, erreurs à revoir et appréciation.</p>
+    <button type="button" class="big" id="repBtn" style="background:#8a1c1c" disabled>Voir la fiche d'évaluation</button>
+    <div class="msg" id="repMsg" role="status"></div>
+    <button type="button" class="big" id="pdfBtn" style="background:#1f6f43" disabled>Exporter en PDF (2 pages maximum)</button>
+    <div class="msg" id="pdfMsg" role="status"></div>
+    <div id="report" hidden></div>
+  </section>
+
+  <section class="box parent">
+    <h2>Espace parent</h2>
+    <p class="how">Entre le code pour tout remettre à zéro (réponses, note et chrono effacés).</p>
+    <form class="row" id="parentForm" autocomplete="off">
+      <input id="pcode" type="password" inputmode="numeric" placeholder="Code" aria-label="Code parent">
+      <button class="go" type="submit">Réinitialiser</button>
+    </form>
+    <div class="msg" id="pMsg" role="status"></div>
+    <div class="row"><button type="button" class="ghost" id="autoVoice">Voix automatique après chaque exercice : activée</button></div>
+    <div class="row"><select id="vFr" aria-label="Voix française"></select><button type="button" class="ghost" id="testVoice">Tester</button></div>
+  </section>
+</main>
+
+<div id="sb" aria-hidden="true"><div id="sbt">⋮</div></div>
+<script src="jspdf.min.js"></script>
+<script>
+/* ===== outils ===== */
+const $=id=>document.getElementById(id);
+const sget=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+function sset(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+const noacc=s=>String(s).normalize("NFD").replace(/[̀-ͯ]/g,"");
+const norm=s=>String(s==null?"":s).replace(/[’‘`´]/g,"'").replace(/\s+/g," ").trim().toLowerCase();
+const flat=s=>noacc(norm(s));
+const jv=norm;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ord=n=>n===1?"1er":n+"e";
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const SHARE_URL="";
+
+/* ===== constructeurs de questions ===== */
+let QN=0;
+const Qc=(t,o,a,tag,w,fig)=>{const k=(QN++*2+1)%o.length;return{t,o:o.slice(k).concat(o.slice(0,k)),a,tag,w,fig}};
+const I=(t,a,tag,w,alt,opt)=>({t,a:norm(a),tag,w,alt:(alt||[]).map(flat),num:!!(opt&&opt.num),fig:opt&&opt.fig});
+
+/* ===== configuration et contenu de l'évaluation ===== */
+const CFG={key:"gram46-selman-v1",pfx:"gram46",title:"Les déterminants et le groupe nominal",subj:"Français · Grammaire",fiche:"Les déterminants et le groupe nominal (GRAM 4 et 6)",short:"Grammaire (GRAM 4 et 6)",slug:"grammaire-determinants-gn",topic:"les déterminants et le groupe nominal",voiceIntro:"prêt pour la grammaire",rgbD:[11,100,102],rgbL:[224,244,244]};
+
+const R={
+ det:`<p>Le <b>déterminant</b> est un mot qui se place devant le nom. Il donne le <b>genre</b> (masculin ou féminin) et le <b>nombre</b> (singulier ou pluriel) du nom.</p>`,
+ art:`<ul><li><b>Articles définis</b> : le, la, l', les</li><li><b>Articles indéfinis</b> : un, une, des</li></ul>`,
+ poss:`<p><b>Déterminants possessifs</b> : mon, ma, mes, ton, ta, tes, son, sa, ses, notre, nos, votre, vos, leur, leurs. Ils indiquent à qui appartient le nom.</p>`,
+ dem:`<p><b>Déterminants démonstratifs</b> : ce, cet, cette, ces. Ils servent à montrer.</p>`,
+ gn:`<p>Un <b>groupe nominal (GN)</b> est formé d'un <b>déterminant</b> et d'un <b>nom</b>. Il peut avoir un <b>adjectif</b> en plus. Le déterminant s'accorde en genre et en nombre avec le nom.</p><p class="ex-eg">le chat · une petite fille · des chiens noirs</p>`,
+ adj:`<p>L'<b>adjectif</b> donne des précisions sur le nom. Il s'accorde en genre et en nombre avec le nom. Il se place <b>avant</b> ou <b>après</b> le nom : on dit que c'est un <b>adjectif épithète</b>.</p>`
+};
+const COURS_ALL=`<span class="q-pill">GRAM 4 · Les déterminants</span><img class="coursimg" src="img/gram4.jpg" alt="Ma leçon GRAM 4, les déterminants"><span class="q-pill">GRAM 6 · Le groupe nominal</span><img class="coursimg" src="img/gram6.jpg" alt="Ma leçon GRAM 6, le groupe nominal">`;
+
+const REVOIR={
+ ddef:"Les articles définis sont : le, la, l', les.",
+ dind:"Les articles indéfinis sont : un, une, des.",
+ dpos:"Les déterminants possessifs (mon, ma, mes, ton, ta, tes, son, sa, ses, notre, nos, votre, vos, leur, leurs) indiquent à qui appartient le nom.",
+ ddem:"Les déterminants démonstratifs sont : ce, cet, cette, ces. Ils servent à montrer.",
+ dnat:"Le déterminant se place devant le nom et en donne le genre et le nombre.",
+ dacc:"Le déterminant s'accorde en genre (masculin ou féminin) et en nombre (singulier ou pluriel) avec le nom.",
+ gdet:"Un groupe nominal contient au moins un déterminant et un nom.",
+ gnom:"Le nom est le mot principal du groupe nominal : c'est lui qui commande l'accord du déterminant et de l'adjectif.",
+ gadj:"L'adjectif donne des précisions sur le nom et s'accorde avec lui en genre et en nombre.",
+ gepi:"L'adjectif épithète est placé juste avant ou juste après le nom, sans verbe entre eux.",
+ gcom:"Pour former un groupe nominal : déterminant + (adjectif) + nom, et on accorde le tout."
+};
+const TAGN={ddef:"les articles définis",dind:"les articles indéfinis",dpos:"les déterminants possessifs",ddem:"les déterminants démonstratifs",dnat:"reconnaître le déterminant",dacc:"l'accord du déterminant",gdet:"le déterminant dans le GN",gnom:"le nom dans le GN",gadj:"l'adjectif",gepi:"la place de l'adjectif épithète",gcom:"construire un groupe nominal"};
+
+const EX=[
+ {t:"Reconnaître le déterminant",comp:"Reconnaître le déterminant",how:"Choisis la bonne réponse.",cours:R.det,items:[
+   Qc("Le déterminant se place…",["devant le nom","après le nom","à la fin de la phrase"],"devant le nom","dnat","Le déterminant se place devant le nom."),
+   Qc("Dans « la maison », le déterminant est…",["la","maison","la maison"],"la","dnat","« la » est le déterminant, « maison » est le nom."),
+   Qc("Dans « mes cahiers », le déterminant est…",["mes","cahiers","s"],"mes","dnat","« mes » est le déterminant, « cahiers » est le nom."),
+   Qc("Dans « cette fleur », le nom est…",["fleur","cette","cette fleur"],"fleur","gnom","« fleur » est le nom, « cette » est le déterminant."),
+   Qc("Le déterminant donne le genre et… du nom.",["le nombre","la couleur","la taille"],"le nombre","dnat","Le déterminant indique le genre (masculin, féminin) et le nombre (singulier, pluriel).")
+ ]},
+ {t:"Les articles définis et indéfinis",comp:"Articles définis et indéfinis",how:"Choisis la bonne réponse.",cours:R.art,items:[
+   Qc("Quel groupe de mots contient seulement des articles définis ?",["le, la, l', les","un, une, des","mon, ma, mes"],"le, la, l', les","ddef","Les articles définis sont : le, la, l', les."),
+   Qc("Quel groupe de mots contient seulement des articles indéfinis ?",["un, une, des","le, la, les","ce, cette, ces"],"un, une, des","dind","Les articles indéfinis sont : un, une, des."),
+   Qc("Dans « un stylo », « un » est…",["un article indéfini","un article défini","un déterminant possessif"],"un article indéfini","dind","« un » est un article indéfini."),
+   Qc("Dans « les enfants », « les » est…",["un article défini","un article indéfini","un déterminant démonstratif"],"un article défini","ddef","« les » est un article défini."),
+   I("Complète avec un article défini : ___ école est grande. (devant une voyelle)","l'","ddef","Devant une voyelle, « le » ou « la » devient « l' ».",["l’"])
+ ]},
+ {t:"Les déterminants possessifs",comp:"Déterminants possessifs",how:"Choisis le bon déterminant possessif.",cours:R.poss,items:[
+   Qc("Dans « mon cartable », « mon » est…",["un déterminant possessif","un article défini","un déterminant démonstratif"],"un déterminant possessif","dpos","« mon » est un déterminant possessif : il indique à qui appartient le cartable."),
+   Qc("Complète : Tu as oublié ___ trousse.",["ta","ton","tes"],"ta","dpos","« trousse » est féminin singulier : on écrit « ta »."),
+   Qc("Complète : Elle range ___ affaires.",["ses","son","sa"],"ses","dpos","« affaires » est pluriel : on écrit « ses »."),
+   Qc("Complète : Nous aimons ___ maîtresse.",["notre","nos","votre"],"notre","dpos","Un seul nom au singulier avec « nous » : on écrit « notre »."),
+   Qc("Complète : Les enfants jouent avec ___ ballons.",["leurs","leur","leurs ballon"],"leurs","dpos","« ballons » est pluriel : on écrit « leurs ».")
+ ]},
+ {t:"Les déterminants démonstratifs",comp:"Déterminants démonstratifs",how:"Choisis le bon déterminant démonstratif.",cours:R.dem,items:[
+   Qc("Quels sont les déterminants démonstratifs ?",["ce, cet, cette, ces","le, la, les","mon, ma, mes"],"ce, cet, cette, ces","ddem","Les déterminants démonstratifs sont : ce, cet, cette, ces."),
+   Qc("Complète : ___ livre est passionnant.",["ce","cet","cette"],"ce","ddem","« livre » est masculin singulier : on écrit « ce »."),
+   Qc("Complète : ___ arbre est très vieux.",["cet","ce","cette"],"cet","ddem","« arbre » est masculin et commence par une voyelle : on écrit « cet »."),
+   Qc("Complète : ___ girafe est immense.",["cette","ce","ces"],"cette","ddem","« girafe » est féminin singulier : on écrit « cette »."),
+   Qc("Complète : ___ élèves travaillent bien.",["ces","cet","cette"],"ces","ddem","« élèves » est pluriel : on écrit « ces ».")
+ ]},
+ {t:"Accorder le déterminant",comp:"Accord du déterminant",how:"Écris le déterminant qui convient. Il doit s'accorder avec le nom.",cours:R.det,items:[
+   I("___ chat dort sur le canapé. (article défini)","le","dacc","« chat » est masculin singulier : on écrit « le ».",[]),
+   I("___ fleurs sentent bon. (article défini)","les","dacc","« fleurs » est féminin pluriel : on écrit « les ».",[]),
+   I("J'ai vu ___ oiseau dans le jardin. (article indéfini, masculin)","un","dacc","« oiseau » est masculin singulier : on écrit « un ».",[]),
+   I("Elle porte ___ robe rouge. (article indéfini)","une","dacc","« robe » est féminin singulier : on écrit « une ».",[]),
+   I("Nous avons des amis. Ce sont ___ amis. (déterminant possessif de « nous »)","nos","dpos","« amis » est pluriel : on écrit « nos ».",[])
+ ]},
+ {t:"Le groupe nominal",comp:"Le groupe nominal",how:"Choisis la bonne réponse.",cours:R.gn,items:[
+   Qc("Un groupe nominal est formé…",["d'un déterminant et d'un nom","d'un verbe et d'un nom","de deux verbes"],"d'un déterminant et d'un nom","gdet","Un groupe nominal est formé d'un déterminant et d'un nom, avec éventuellement un adjectif."),
+   Qc("Quel groupe de mots est un groupe nominal ?",["la voiture","courir vite","très rapidement"],"la voiture","gdet","« la voiture » est formé d'un déterminant (la) et d'un nom (voiture)."),
+   Qc("Dans « le petit chien », le nom est…",["chien","petit","le"],"chien","gnom","« chien » est le nom. « le » est le déterminant et « petit » est l'adjectif."),
+   Qc("Dans « le petit chien », l'adjectif est…",["petit","chien","le"],"petit","gadj","« petit » est l'adjectif : il donne une précision sur le chien."),
+   Qc("Dans « une grande maison », le déterminant est…",["une","grande","maison"],"une","gdet","« une » est le déterminant, « grande » l'adjectif et « maison » le nom.")
+ ]},
+ {t:"L'adjectif et sa place",comp:"L'adjectif épithète",how:"Choisis la bonne réponse.",cours:R.adj,items:[
+   Qc("L'adjectif donne des précisions sur…",["le nom","le verbe","la ponctuation"],"le nom","gadj","L'adjectif donne des précisions sur le nom."),
+   Qc("L'adjectif s'accorde avec le nom en…",["genre et en nombre","temps et en personne","longueur"],"genre et en nombre","gadj","L'adjectif s'accorde en genre (masculin, féminin) et en nombre (singulier, pluriel) avec le nom."),
+   Qc("L'adjectif épithète se place…",["avant ou après le nom","toujours à la fin de la phrase","avant le déterminant"],"avant ou après le nom","gepi","L'adjectif épithète se place avant ou après le nom."),
+   Qc("Dans « un livre intéressant », l'adjectif est placé…",["après le nom","avant le nom","avant le déterminant"],"après le nom","gepi","« intéressant » est placé après le nom « livre »."),
+   Qc("Dans « une belle journée », l'adjectif est placé…",["avant le nom","après le nom","après le verbe"],"avant le nom","gepi","« belle » est placé avant le nom « journée ».")
+ ]},
+ {t:"Accorder le groupe nominal",comp:"Accord dans le GN",how:"Écris le mot à la bonne forme. Attention à l'accord.",cours:R.gn+R.adj,items:[
+   I("une ___ fille (grand)","grande","gcom","« fille » est féminin singulier : l'adjectif devient « grande ».",[]),
+   I("des chats ___ (noir)","noirs","gcom","« chats » est masculin pluriel : l'adjectif prend un « s » : « noirs ».",[]),
+   I("les ___ fleurs (joli)","jolies","gcom","« fleurs » est féminin pluriel : l'adjectif devient « jolies ».",[]),
+   I("un garçon ___ (gentil)","gentil","gcom","« garçon » est masculin singulier : l'adjectif ne change pas.",[]),
+   I("ces maisons ___ (ancien)","anciennes","gcom","« maisons » est féminin pluriel : l'adjectif devient « anciennes ».",[])
+ ]},
+ {t:"Défi : construis le groupe nominal",comp:"Construire un GN",how:"Ajoute le mot qui manque pour former un groupe nominal correct.",cours:R.gn,items:[
+   I("Déterminant + nom : ___ cahier (article défini)","le","gdet","« cahier » est masculin singulier : on écrit « le cahier ».",[]),
+   I("Déterminant + nom : ___ pomme (article indéfini)","une","gdet","« pomme » est féminin singulier : on écrit « une pomme ».",[]),
+   I("Déterminant + adjectif + nom : mon ___ chien (adjectif : petit)","petit","gcom","Le groupe nominal est « mon petit chien ».",[]),
+   I("Déterminant + nom + adjectif : cette robe ___ (adjectif : bleu)","bleue","gcom","« robe » est féminin : l'adjectif devient « bleue ».",[]),
+   Qc("Quel groupe nominal est bien accordé ?",["des belles fleurs rouges","des belle fleur rouge","un belles fleurs rouges"],"des belles fleurs rouges","gcom","Tout s'accorde avec « fleurs » (féminin pluriel) : des belles fleurs rouges.")
+ ]}
+];
+
+
+$("coursBody").innerHTML=COURS_ALL;
+const TOTAL=EX.reduce((n,e)=>n+e.items.length,0);
+function canon(it,raw){
+  if(it.num){return norm(raw).replace(/centim[eè]tres?|cm|mm/g,"").replace(/\s+/g,"").replace(",",".")}
+  const v=jv(raw);if(it.alt&&it.alt.length&&it.alt.includes(flat(v)))return it.a;if(flat(v)===flat(it.a))return it.a;return v}
+
+/* ===== état ===== */
+const KEY=CFG.key;
+let ST={tries:{},draft:{},meta:{}};
+try{const s=JSON.parse(sget(KEY)||"null");if(s&&s.tries)ST=Object.assign({tries:{},draft:{},meta:{}},s)}catch(e){}
+const save=()=>sset(KEY,JSON.stringify(ST));
+const NAME=()=>((ST.meta.name||"Selman")+"").trim()||"Selman";
+const SPOKEN=()=>norm(NAME())==="selman"?"Sèlmène":NAME();
+const K=(e,i)=>e+":"+i;
+const triesOf=(e,i)=>ST.tries[K(e,i)]||[];
+function status(e,i){const it=EX[e].items[i],t=triesOf(e,i);if(!t.length)return"new";
+  if(t[t.length-1]===it.a)return t.length===1?"first":"later";return "retry"}
+const isFinal=s=>s==="first"||s==="later"||s==="lost";
+const isOpen=s=>s==="new"||s==="retry";
+
+/* ===== voix ===== */
+const hasTTS="speechSynthesis" in window;let vFr=null,voices=[];
+let AUTOV=sget(CFG.pfx+"-autovoice")!=="off";
+const MALE_FR=/(thomas|paul|henri|nicolas|daniel|claude|mathieu|antoine|g[ée]rard|guillaume|r[ée]my|jacques|fabrice|homme|male|x-frb|x-frd|frb|frd)/i;
+const FEMALE=/(am[ée]lie|audrey|aur[ée]lie|marie|julie|hortense|virginie|denise|c[ée]line|l[ée]a|chantal|elsa|female|femme|x-fra|x-frc)/i;
+function loadVoices(){if(!hasTTS)return;voices=speechSynthesis.getVoices();const fr=voices.filter(v=>/^fr/i.test(v.lang));
+  const s=sget(CFG.pfx+"-vfr");vFr=fr.find(v=>v.name===s)||fr.find(v=>MALE_FR.test(v.name)&&!FEMALE.test(v.name))||fr.find(v=>!FEMALE.test(v.name))||fr[0]||null;
+  const sel=$("vFr");sel.innerHTML="";if(!fr.length){sel.innerHTML="<option>Aucune voix française trouvée</option>";sel.disabled=true;return}
+  sel.disabled=false;fr.forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.name;if(vFr&&v.name===vFr.name)o.selected=true;sel.appendChild(o)})}
+if(hasTTS){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;setTimeout(loadVoices,800)}
+$("vFr").addEventListener("change",e=>{vFr=voices.find(v=>v.name===e.target.value)||vFr;sset(CFG.pfx+"-vfr",e.target.value)});
+let playing=null;
+function say(text,btn){
+  if(!hasTTS){return}
+  try{speechSynthesis.cancel();
+    if(btn&&playing===btn){btn.classList.remove("playing");playing=null;return}
+    if(playing)playing.classList.remove("playing");
+    const u=new SpeechSynthesisUtterance(text.replace(/\{N\}/g,SPOKEN()));
+    u.lang="fr-FR";if(vFr)u.voice=vFr;u.rate=1.05;u.pitch=vFr&&MALE_FR.test(vFr.name)?1.05:.95;
+    if(btn){playing=btn;btn.classList.add("playing");u.onend=u.onerror=()=>{btn.classList.remove("playing");if(playing===btn)playing=null}}
+    speechSynthesis.speak(u)}catch(e){}}
+$("testVoice").addEventListener("click",()=>say("Allez {N}, "+CFG.voiceIntro+" ? C'est parti !",null));
+$("autoVoice").addEventListener("click",e=>{AUTOV=!AUTOV;sset(CFG.pfx+"-autovoice",AUTOV?"on":"off");e.currentTarget.textContent="Voix automatique après chaque exercice : "+(AUTOV?"activée":"coupée")});
+const ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+const vbtn=()=>{const b=document.createElement("button");b.type="button";b.className="voice";b.innerHTML=ICON+"<span>Écouter</span>";return b};
+$("gradeVoice").innerHTML=ICON+"<span>Écouter</span>";
+const OK_FIRST=["Waouh, bravo {N}, c'est exactement ça !","Yes ! Du premier coup, {N}, tu es un champion !","Excellent ! Tu connais vraiment bien ton cours, {N} !","Parfait ! Franchement {N}, je suis super fier de toi !"];
+const OK_LATER=["Et voilà, {N} ! Tu n'as rien lâché, et tu as trouvé !","Bien joué {N}, tu as corrigé tes erreurs, c'est comme ça qu'on progresse !"];
+const KO=["Ce n'est pas grave du tout, {N} ! On apprend en se trompant.","Presque, {N} ! Lis bien les corrections en rouge, et tu vas y arriver.","Courage {N}, relis la règle et réessaie, tu es tout près !"];
+
+/* ===== construction ===== */
+function buildAll(){
+  const host=$("exs");host.innerHTML="";
+  EX.forEach((ex,ei)=>{
+    ex.els=[];
+    const sec=document.createElement("section");sec.className="sheetx";sec.id="ex"+ei;
+    sec.innerHTML=`<div class="exh"><span class="exn">Exercice ${ei+1}</span><h2>${ex.t}</h2></div><div class="redno" hidden></div>
+      <p class="how">${ex.how}</p>
+      ${ex.fig?`<div class="figq" role="img" aria-label="Figure de l'exercice">${ex.fig}</div>`:""}
+      <details class="rap"><summary>Je me rappelle le cours</summary><div class="rapb">${ex.cours}</div></details>
+      <div class="list"></div>
+      <div class="exfoot"><div class="exprog"></div><button type="button" class="verify">Vérifier l'exercice</button><div class="msg" role="status"></div></div>
+      <div class="ana" hidden></div>`;
+    host.appendChild(sec);
+    ex.sec=sec;ex.list=sec.querySelector(".list");ex.prog=sec.querySelector(".exprog");ex.foot=sec.querySelector(".exfoot");
+    ex.vb=sec.querySelector(".verify");ex.msg=sec.querySelector(".msg");ex.ana=sec.querySelector(".ana");ex.red=sec.querySelector(".redno");
+    ex.items.forEach((it,i)=>{
+      const el=document.createElement("div");el.className="it";
+      const E={root:el};
+      const fg=it.fig?`<div class="figq sm" role="img" aria-label="Figure de la question ${i+1}">${it.fig}</div>`:"";
+      if(it.o){
+        el.innerHTML=`${fg}<div class="q"><span class="n">${i+1}.</span><span class="sent">${it.t}</span></div><div class="opts"></div><div class="fb"></div>`;
+        const ow=el.querySelector(".opts");E.opts=it.o.map(o=>{const b=document.createElement("button");b.type="button";b.className="opt";b.textContent=o;b.setAttribute("aria-pressed","false");
+          b.addEventListener("click",()=>{if(ST.meta.done||ST.meta.paused)return;const s=status(ei,i);if(isFinal(s))return;ST.draft[K(ei,i)]=o;save();startChrono();renderItem(ei,i);renderProg(ei)});ow.appendChild(b);return b});
+      }else{
+        const w=Math.max(8,it.a.length+3);
+        const html=it.t.replace("___",`<input class="blank" style="width:${w}ch" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="${it.num?"decimal":"text"}" aria-label="Ta réponse"><span class="corr" hidden></span>`);
+        el.innerHTML=`${fg}<div class="q"><span class="n">${i+1}.</span><span class="sent">${html}</span></div><div class="fb"></div>`;
+        E.input=el.querySelector("input");E.corr=el.querySelector(".corr");
+        E.input.addEventListener("input",()=>{if(ST.meta.done||ST.meta.paused)return;ST.draft[K(ei,i)]=E.input.value;save();startChrono();renderProg(ei)});
+        E.input.addEventListener("keydown",ev=>{if(ev.key==="Enter"){ev.preventDefault();const ins=[...document.querySelectorAll("#exs input.blank:not(:disabled)")];const k=ins.indexOf(E.input);if(ins[k+1])ins[k+1].focus();else E.input.blur()}});
+      }
+      E.fb=el.querySelector(".fb");
+      ex.list.appendChild(el);ex.els.push(E);
+    });
+    ex.vb.addEventListener("click",()=>verify(ei));
+  });
+}
+
+/* ===== retour d'information ===== */
+function feedbackFor(it,v){
+  const a=it.a,x=norm(v);
+  if(!it.o&&!it.num){
+    if(noacc(x)===noacc(a)&&x!==a)return"Presque ! Vérifie les accents.";
+    if(x&&(a.startsWith(x)||a.endsWith(x))&&x.length<a.length&&a.length>5)return"Il faut écrire le mot en entier.";
+  }
+  if(it.num&&isNaN(parseFloat(x)))return"Écris seulement un nombre.";
+  return REVOIR[it.tag]||"";
+}
+function renderItem(ei,i){
+  const ex=EX[ei],it=ex.items[i],E=ex.els[i],t=triesOf(ei,i),st=status(ei,i),sub=!!ST.meta.done,rev=!!ST.meta.reveal,pz=!!ST.meta.paused;
+  const okS=st==="first"||st==="later";
+  E.root.className="it"+(okS?" ok":(st==="retry"||st==="lost"||(sub&&st==="new"))?" bad":"");
+  const draft=ST.draft[K(ei,i)];
+  if(E.input){
+    E.input.disabled=isFinal(st)||sub||pz;E.input.classList.toggle("struck",sub&&!okS&&!!(draft||t.length));
+    if(okS)E.input.value=it.a;else if(sub)E.input.value=draft!==undefined?draft:(t.length?t[t.length-1]:"");else E.input.value=draft!==undefined?draft:"";
+    const showCorr=(st==="retry"&&t.length>=2)||(rev&&!okS)||(sub&&!okS);
+    E.corr.hidden=!showCorr;E.corr.textContent=showCorr?"→ "+it.a:"";
+  }else{
+    E.opts.forEach(b=>{const o=b.textContent;const wrong=t.includes(o)&&o!==it.a;
+      b.classList.toggle("wrong",wrong);b.classList.toggle("right",(okS||st==="lost"||rev||(sub&&st==="new"))&&o===it.a&&(okS||st==="lost"||rev));
+      b.disabled=isFinal(st)||sub||pz||wrong;b.setAttribute("aria-pressed",(isOpen(st)&&draft===o)?"true":"false")});
+  }
+  let h="";
+  t.forEach((v,j)=>{const g=v===it.a;h+=`<span class="try ${g?"yes":"no"}">${g?(j===0?"✓ du 1er coup":"✓ au "+ord(j+1)+" essai"):"✗ "+ord(j+1)+" essai : "+esc(v)}</span>`});
+  if(sub&&!t.length)h+=`<span class="try no">✗ pas de réponse</span>`;
+  if(st==="retry")h+=`<div class="pen">${esc(feedbackFor(it,t[t.length-1]))}</div>`+(t.length>=2?`<div class="pen">Correction : ${esc(it.a)}. ${esc(it.w||"")} ${it.o?"Choisis-la pour la valider.":"Recopie-la pour la valider."}</div>`:"");
+  if(st==="lost")h+=`<div class="pen">Correction : ${esc(it.a)}. ${esc(it.w||"")}</div>`;
+  if(rev&&(okS||(sub&&st==="new")||st==="retry")&&it.w)h+=`<div class="expl">${esc(it.w)}</div>`;
+  if(rev&&it.o&&!okS&&st!=="lost")h+=`<div class="pen">→ ${esc(it.a)}</div>`;
+  E.fb.innerHTML=h;
+}
+function renderProg(ei){
+  const ex=EX[ei],sts=ex.items.map((_,i)=>status(ei,i));
+  const open=sts.filter(isOpen).length,tried=sts.some(s=>s!=="new");
+  const filled=ex.items.filter((_,i)=>isOpen(sts[i])&&String(ST.draft[K(ei,i)]||"").trim()).length;
+  const sub=!!ST.meta.done;
+  ex.vb.disabled=sub||!!ST.meta.paused||open===0;ex.vb.hidden=open===0;
+  ex.foot.classList.toggle("done",open===0);
+  ex.prog.textContent=open===0?"Exercice terminé, bravo !":(tried?`${open} réponse${open>1?"s":""} à corriger · ${filled} remplie${filled>1?"s":""}`:`${filled} / ${open} réponses remplies`);
+}
+function renderAna(ei){
+  const ex=EX[ei],n=ex.items.length;
+  if(!ex.items.some((_,i)=>triesOf(ei,i).length)){ex.ana.hidden=true;ex.red.hidden=true;return}
+  const firstOk=[],firstBad=[];
+  ex.items.forEach((it,i)=>{const t=triesOf(ei,i);if(!t.length)return;(t[0]===it.a?firstOk:firstBad).push(it)});
+  const allTried=ex.items.every((_,i)=>triesOf(ei,i).length>0);
+  const fc=firstOk.length,open=ex.items.filter((_,i)=>isOpen(status(ei,i))).length;
+  const pct=fc/n;
+  const verdict=!allTried?"Il reste des questions à vérifier.":pct===1?"Parfait ! Aucune faute. Continue comme ça.":pct>=.8?"Très bien ! Il reste juste un petit détail à revoir.":pct>=.5?"Assez bien. Relis les règles en rouge et corrige tes erreurs.":"Il faut revoir cette partie du cours. Relis-la, puis corrige tes erreurs.";
+  const uniq=a=>[...new Set(a)];
+  const good=uniq(firstOk.map(x=>x.tag)).filter(t=>!firstBad.some(b=>b.tag===t));
+  const bad=uniq(firstBad.map(x=>x.tag));
+  let h=`<div class="anah"><div class="circ">${fc}/${n}</div><div><b>Analyse de l'exercice</b><div class="pen" style="font-size:1.4rem">${verdict}</div></div></div>`;
+  h+=`<div class="how">${firstBad.length?`${firstBad.length} erreur${firstBad.length>1?"s":""}`:"Aucune erreur"} au 1er essai sur ${n} question${n>1?"s":""}. Seules les premières réponses comptent pour ta note.</div>`;
+  if(good.length)h+=`<h4 class="good">✓ Bien retenu</h4><ul class="good">${good.map(t=>`<li>${esc(TAGN[t]||t)}</li>`).join("")}</ul>`;
+  if(bad.length)h+=`<h4 class="rv">✗ À revoir</h4><ul class="rv">${bad.map(t=>`<li>${esc(REVOIR[t]||t)}</li>`).join("")}</ul>`;
+  if(open)h+=`<div class="msg bad">Corrige les ${open} réponse${open>1?"s":""} en rouge, puis appuie de nouveau sur « Vérifier l'exercice ».</div>`;
+  ex.ana.innerHTML=h;ex.ana.hidden=false;
+  const b=vbtn();b.addEventListener("click",()=>say(anaVoice(ei),b));ex.ana.appendChild(b);
+  ex.red.innerHTML=allTried?`${fc}<small>/${n}</small>`:"";ex.red.hidden=!allTried;
+}
+function anaVoice(ei){const ex=EX[ei],n=ex.items.length;let fc=0;ex.items.forEach((it,i)=>{const t=triesOf(ei,i);if(t.length&&t[0]===it.a)fc++});
+  const open=ex.items.filter((_,i)=>isOpen(status(ei,i))).length;
+  const lead=fc===n?pick(OK_FIRST):open?pick(KO):pick(OK_LATER);
+  return `${lead} Tu as eu ${fc} sur ${n} du premier coup.${open?` Il te reste ${open} réponse${open>1?"s":""} à corriger.`:""}`}
+
+/* ===== vérification ===== */
+function verify(ei){
+  if(ST.meta.done||ST.meta.paused)return;
+  const ex=EX[ei],idx=ex.items.map((_,i)=>i).filter(i=>isOpen(status(ei,i)));
+  const miss=idx.filter(i=>!String(ST.draft[K(ei,i)]||"").trim());
+  if(miss.length){ex.msg.className="msg bad";ex.msg.textContent=`Il te reste ${miss.length} réponse${miss.length>1?"s":""} à remplir avant de vérifier.`;
+    const E=ex.els[miss[0]];E.root.scrollIntoView({behavior:"smooth",block:"center"});if(E.input)E.input.focus();return}
+  let good=0,bad=0;
+  idx.forEach(i=>{const it=ex.items[i],raw=ST.draft[K(ei,i)];const v=it.o?raw:canon(it,raw);(ST.tries[K(ei,i)]=ST.tries[K(ei,i)]||[]).push(v);delete ST.draft[K(ei,i)];if(v===it.a)good++;else bad++});
+  save();startChrono();
+  ex.items.forEach((_,i)=>renderItem(ei,i));renderProg(ei);renderAna(ei);renderTop();renderNav();
+  ex.msg.className="msg "+(bad?"bad":"ok");
+  ex.msg.textContent=bad?`${good} juste${good>1?"s":""}, ${bad} à corriger : lis les remarques en rouge.`:`Tout est juste ! ${good} bonne${good>1?"s":""} réponse${good>1?"s":""}.`;
+  ex.ana.scrollIntoView({behavior:"smooth",block:"nearest"});
+  if(AUTOV)say(anaVoice(ei),null);
+}
+
+/* ===== score et chrono ===== */
+const fmtT=ms=>{const s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+" h ":"")+String(m).padStart(2,"0")+" min "+String(x).padStart(2,"0")+" s"};
+const chronoMs=()=>{if(!ST.meta.start)return 0;const ref=ST.meta.end||(ST.meta.paused?ST.meta.pausedAt:Date.now());return Math.max(0,ref-ST.meta.start-(ST.meta.pausedTotal||0))};
+function tick(){$("chrono").textContent=ST.meta.start?fmtT(chronoMs()):"00 min 00 s"}
+setInterval(tick,1000);
+function startChrono(){if(!ST.meta.start&&!ST.meta.done&&!ST.meta.paused){ST.meta.start=Date.now();save();tick()}}
+function stats(){let first=0,later=0,err=0;
+  EX.forEach((ex,e)=>ex.items.forEach((it,i)=>{const t=triesOf(e,i);if(!t.length)return;if(t[0]===it.a)first++;else if(t[t.length-1]===it.a)later++;err+=t.filter(v=>v!==it.a).length}));
+  return{first,later,err,done:first+later}}
+function renderTop(){const s=stats();$("sFirst").textContent=`${s.first} / ${TOTAL}`;$("sDone").textContent=`${s.done} / ${TOTAL}`;$("sErr").textContent=s.err}
+
+/* ===== rendre la copie ===== */
+function gradeVal(){const s=stats();return Math.round(s.first/TOTAL*20*2)/2}
+function gradeText(g){const num=String(g).replace(".",",");let pre,com;
+  if(g===20){pre="Waouh {N} !";com="C'est parfait, tu maîtrises "+CFG.topic+" comme un champion. Demain, tu vas tout déchirer !"}
+  else if(g>=16){pre="Bravo {N} !";com="Tu as super bien travaillé. Relis juste les règles en rouge, et demain tu seras prêt à cent pour cent !"}
+  else if(g>=12){pre="Bien joué {N} !";com="C'est un bon travail, tu connais l'essentiel. Relis les règles que tu as ratées, et demain tu feras encore mieux !"}
+  else if(g>=8){pre="Allez {N}, tu progresses !";com="Je vois tous tes efforts. Relis ton cours une fois, refais les exercices, et tu vas voir la différence !"}
+  else{pre="Courage {N}, ne lâche rien !";com="Ce n'est pas grave. Tu es allé jusqu'au bout, c'est déjà une victoire. On relit la leçon tranquillement, et tu vas y arriver !"}
+  return{pre,com,spoken:`${pre} Tu as eu ${num} sur 20 ! ${com}`}}
+let lastGrade=null;
+$("gradeVoice").addEventListener("click",()=>{if(lastGrade)say(lastGrade.spoken,$("gradeVoice"))});
+let confirmT=null;
+$("seeBtn").addEventListener("click",()=>{
+  if(ST.meta.done)return;
+  if(ST.meta.paused){$("finalMsg").className="msg bad";$("finalMsg").textContent="Le chrono est en pause : appuie sur ▶ pour reprendre avant de rendre ta copie.";return}
+  const empty=EX.reduce((n,ex,e)=>n+ex.items.filter((_,i)=>!triesOf(e,i).length&&!String(ST.draft[K(e,i)]||"").trim()).length,0);
+  if(empty>0&&!$("seeBtn").dataset.sure){$("seeBtn").dataset.sure="1";$("finalMsg").className="msg bad";
+    $("finalMsg").textContent=`Il te reste ${empty} question${empty>1?"s":""} sans réponse : elle${empty>1?"s":""} compteront fausse${empty>1?"s":""}. Appuie encore pour rendre quand même.`;
+    $("seeBtn").textContent="Rendre quand même";clearTimeout(confirmT);confirmT=setTimeout(()=>{delete $("seeBtn").dataset.sure;$("seeBtn").textContent="Rendre ma copie et voir ma note";$("finalMsg").textContent=""},9000);return}
+  clearTimeout(confirmT);
+  EX.forEach((ex,e)=>ex.items.forEach((it,i)=>{const d=ST.draft[K(e,i)];if(isOpen(status(e,i))&&String(d||"").trim()){const v=it.o?d:canon(it,d);(ST.tries[K(e,i)]=ST.tries[K(e,i)]||[]).push(v)}}));
+  ST.draft={};ST.meta.done=true;ST.meta.end=Date.now();if(!ST.meta.start)ST.meta.start=ST.meta.end;save();
+  renderAll();$("resultBox").scrollIntoView({behavior:"smooth",block:"start"});
+  if(AUTOV)setTimeout(()=>say(lastGrade.spoken,null),400);
+});
+function renderResult(){
+  const done=!!ST.meta.done;$("resultBox").hidden=!done;
+  $("seeBtn").hidden=done;$("finalMsg").textContent=done?"Copie rendue : tes réponses ne peuvent plus être modifiées.":"";$("finalMsg").className="msg"+(done?" ok":"");
+  $("showCorr").disabled=!done;$("repBtn").disabled=!done;$("pdfBtn").disabled=!done;
+  $("corrHow").textContent=done?(ST.meta.reveal?"Voici la correction complète : les bonnes réponses sont écrites en rouge, avec l'explication.":"Ta copie est rendue. Tu peux afficher la correction complète."):"La correction complète (toutes les bonnes réponses en rouge, avec les explications) sera disponible quand tu auras rendu ta copie.";
+  $("showCorr").textContent=ST.meta.reveal?"Masquer la correction":"Afficher la correction";
+  if(!done)return;
+  const s=stats(),g=gradeVal();
+  $("gradeNum").textContent=String(g).replace(".",",");
+  $("grade").className="grade"+(g>=14?"":g>=10?" mid":" low");
+  $("fFirst").textContent=s.first;$("fLater").textContent=s.later;$("fErr").textContent=s.err;
+  lastGrade=gradeText(g);$("comment").textContent=lastGrade.pre.replace("{N}",NAME())+" "+lastGrade.com;
+}
+$("showCorr").addEventListener("click",()=>{ST.meta.reveal=!ST.meta.reveal;save();renderAll();if(ST.meta.reveal)$("ex0").scrollIntoView({behavior:"smooth"})});
+
+/* ===== fiche d'évaluation ===== */
+$("repBtn").addEventListener("click",()=>{
+  const box=$("report");if(!box.hidden){box.hidden=true;$("repBtn").textContent="Voir la fiche d'évaluation";return}
+  buildReport();box.hidden=false;initSig();$("repBtn").textContent="Masquer la fiche d'évaluation";box.scrollIntoView({behavior:"smooth",block:"start"});
+});
+const apprec=(g,name)=>g===20?"Bravo "+name+" ! Aucune faute au premier essai. Tu maîtrises "+CFG.topic+".":g>=16?"Très bon travail "+name+" ! Tu connais bien ton cours.":g>=12?"Bon travail "+name+". L'essentiel est acquis.":g>=8?"Travail encourageant "+name+". Il faut encore revoir quelques règles.":name+", il faut relire ton cours calmement, puis refaire les exercices. Tu en es capable !";
+function buildReport(){
+  const s=stats(),g=gradeVal(),d=new Date(ST.meta.end||Date.now());
+  const date=d.toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"});
+  const rows=EX.map((ex,e)=>{const n=ex.items.length;let f=0;ex.items.forEach((it,i)=>{const t=triesOf(e,i);if(t.length&&t[0]===it.a)f++});
+    const p=f/n,lv=p>=.8?["a","Acquis"]:p>=.5?["b","En cours d'acquisition"]:["c","À revoir"];
+    return `<tr><td>${e+1}. ${ex.comp}</td><td class="n">${f} / ${n}</td><td><span class="lvl ${lv[0]}">${lv[1]}</span></td></tr>`}).join("");
+  const errs=[];EX.forEach((ex,e)=>ex.items.forEach((it,i)=>{const t=triesOf(e,i);if(t.length&&t[0]===it.a)return;
+    const q=it.t.replace(/<[^>]+>/g,"").replace("___","…");
+    errs.push(`<li><b>Ex. ${e+1}</b> · ${esc(q)}<br><span class="e">${t.length?"✗ "+esc(t[0]):"✗ pas de réponse"}</span> → <span class="g">✓ ${esc(it.a)}</span><br><span class="m">${esc(it.w||REVOIR[it.tag]||"")}</span></li>`)}));
+  const weak=[...new Set(EX.flatMap((ex,e)=>ex.items.filter((it,i)=>{const t=triesOf(e,i);return !(t.length&&t[0]===it.a)}).map(it=>it.tag)))];
+  const mins=ST.meta.start?fmtT(chronoMs()):"—";
+  const P=[apprec(g,NAME())];
+  if(weak.length)P.push("À revoir avant l'évaluation : "+weak.map(t=>TAGN[t]||t).join(", ")+".");
+  $("report").innerHTML=`<div class="sheet">
+   <div class="sh-top"><div class="sh-id"><dl><dt>Élève</dt><dd>${esc(NAME())}</dd><dt>Classe</dt><dd>CM1</dd><dt>Date</dt><dd>${date}</dd><dt>Matière</dt><dd>${CFG.subj}</dd><dt>Durée</dt><dd>${mins}</dd></dl></div>
+   <div class="stamp"><div><b>${String(g).replace(".",",")}</b><span>/ 20</span></div></div></div>
+   <div class="sh-title">Fiche d'évaluation · ${CFG.fiche}</div>
+   <div class="sh-h">Résultats par exercice (bonnes réponses du 1er coup)</div>
+   <table class="sh-tbl"><tr><th>Compétence</th><th>Score</th><th>Niveau</th></tr>${rows}<tr><th>Total</th><th class="n">${s.first} / ${TOTAL}</th><th>${s.err} erreur${s.err>1?"s":""} · ${s.later} corrigée${s.later>1?"s":""}</th></tr></table>
+   <div class="sh-h">Appréciation</div><div class="ink">${P.map(x=>`<p>${esc(x)}</p>`).join("")}</div>
+   <div class="sh-h">Les erreurs à revoir</div>${errs.length?`<ul class="sh-err">${errs.join("")}</ul>`:`<div class="ink">Aucune erreur. Bravo !</div>`}
+   <div class="sh-sign"><div class="sigb">Signature du parent<canvas class="sigpad" data-k="parent" aria-label="Zone de signature du parent"></canvas><button type="button" class="sigclr" data-k="parent">Effacer</button></div><div class="sigb">Signature de ${esc(NAME())}<canvas class="sigpad" data-k="child" aria-label="Zone de signature de l'élève"></canvas><button type="button" class="sigclr" data-k="child">Effacer</button></div></div></div>`;
+}
+
+/* ===== partager ===== */
+async function shareEval(){
+  const url=SHARE_URL||location.href,m=$("shareMsg");
+  $("shareLink").value=url;$("shareRow").hidden=false;
+  let done=false;
+  try{if(navigator.share){await navigator.share({title:document.title,text:"Évaluation de "+NAME()+" : "+document.title,url});done=true;m.className="msg ok";m.textContent="Lien partagé."}}
+  catch(e){if(e&&e.name==="AbortError"){return}}
+  if(!done){
+    try{await navigator.clipboard.writeText(url);done=true;m.className="msg ok";m.textContent="Lien copié. Colle-le dans un message pour l'envoyer."}catch(e){}}
+  if(!done){m.className="msg";m.textContent="Appuie longuement sur le lien ci-dessous pour le copier, puis envoie-le.";const l=$("shareLink");l.focus();l.select()}
+}
+$("shareBtn").addEventListener("click",shareEval);
+$("copyBtn").addEventListener("click",async()=>{const m=$("shareMsg"),l=$("shareLink");
+  try{await navigator.clipboard.writeText(l.value);m.className="msg ok";m.textContent="Lien copié."}
+  catch(e){l.focus();l.select();m.className="msg";m.textContent="Sélectionne le lien et copie-le."}});
+$("shareLink").addEventListener("focus",e=>e.target.select());
+
+/* ===== espace parent ===== */
+$("parentForm").addEventListener("submit",e=>{e.preventDefault();
+  if($("pcode").value.trim()==="3456"){ST={tries:{},draft:{},meta:{}};save();["parent","child"].forEach(k=>{try{localStorage.removeItem(CFG.pfx+"-sig-"+k)}catch(e){}});$("who").value=NAME();applyName();$("pcode").value="";$("pMsg").className="msg ok";$("pMsg").textContent="Tout est remis à zéro.";$("report").hidden=true;$("repBtn").textContent="Voir la fiche d'évaluation";buildAll();renderAll();window.scrollTo({top:0,behavior:"smooth"})}
+  else{$("pMsg").className="msg bad";$("pMsg").textContent="Code incorrect."}});
+
+/* ===== affichage global ===== */
+function renderNav(){const n=$("nav");n.innerHTML="<b>Aller à l'exercice :</b>";
+  EX.forEach((ex,e)=>{const sts=ex.items.map((_,i)=>status(e,i));const b=document.createElement("button");b.type="button";b.textContent=e+1;
+    b.className=sts.every(isFinal)?"d":sts.some(s=>s!=="new")?"p":"";b.setAttribute("aria-label","Exercice "+(e+1));
+    b.addEventListener("click",()=>ex.sec.scrollIntoView({behavior:"smooth",block:"start"}));n.appendChild(b)})}
+function renderAll(){
+  EX.forEach((ex,e)=>{ex.items.forEach((_,i)=>renderItem(e,i));renderProg(e);renderAna(e)});
+  renderTop();renderResult();tick();applyPause();renderNav();
+}
+function applyPause(){const p=!!ST.meta.paused,d=!!ST.meta.done;
+  $("pauseBanner").hidden=!p;$("exs").style.opacity=p?".55":"";$("pauseBtn").hidden=d;
+  $("pauseBtn").textContent=p?"▶":"⏸";$("pauseBtn").classList.toggle("play",p);$("pauseBtn").setAttribute("aria-label",p?"Reprendre le chrono":"Mettre le chrono en pause");
+  if(d)$("pauseForm").hidden=true}
+$("pauseBtn").addEventListener("click",()=>{if(ST.meta.done)return;
+  if(ST.meta.paused){ST.meta.pausedTotal=(ST.meta.pausedTotal||0)+(Date.now()-ST.meta.pausedAt);ST.meta.paused=false;delete ST.meta.pausedAt;save();renderAll();return}
+  $("pauseForm").hidden=false;$("pauseMsg").textContent="";$("pauseCode").value="";$("pauseCode").focus()});
+$("pauseCancel").addEventListener("click",()=>{$("pauseForm").hidden=true});
+$("pauseForm").addEventListener("submit",e=>{e.preventDefault();
+  if($("pauseCode").value.trim()==="3456"){ST.meta.paused=true;ST.meta.pausedAt=Date.now();save();$("pauseForm").hidden=true;renderAll()}
+  else{$("pauseMsg").className="msg bad";$("pauseMsg").textContent="Code incorrect."}});
+let PIN=sget(CFG.pfx+"-pin")!=="off";
+function applyPin(){document.querySelector(".score").classList.toggle("free",!PIN);$("pinBtn").textContent=PIN?"📌 Barre fixée":"Barre libre";$("pinBtn").setAttribute("aria-pressed",PIN?"true":"false")}
+$("pinBtn").addEventListener("click",()=>{PIN=!PIN;sset(CFG.pfx+"-pin",PIN?"on":"off");applyPin()});
+function applyName(){const n=NAME();$("h1").textContent=CFG.title+" de "+n;document.title=CFG.title+" de "+n;
+  if(ST.meta.done){renderResult();if(!$("report").hidden){buildReport();initSig()}}}
+$("who").value=NAME();
+$("who").addEventListener("input",()=>{ST.meta.name=$("who").value;save();applyName()});
+function initSig(){
+  document.querySelectorAll("#report .sigpad").forEach(cv=>{
+    const k=CFG.pfx+"-sig-"+cv.dataset.k,dpr=window.devicePixelRatio||1,w=cv.clientWidth||260,h=120;
+    cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+    const ctx=cv.getContext("2d");ctx.scale(dpr,dpr);ctx.lineCap=ctx.lineJoin="round";ctx.strokeStyle="#1d2a5a";ctx.fillStyle="#1d2a5a";ctx.lineWidth=2.8;
+    const saved=sget(k);if(saved){const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,w,h);im.src=saved}
+    let drawing=false,last=null;
+    const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*w/r.width,(e.clientY-r.top)*h/r.height]};
+    cv.addEventListener("pointerdown",e=>{e.preventDefault();drawing=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}last=pos(e);ctx.beginPath();ctx.arc(last[0],last[1],1.4,0,7);ctx.fill()});
+    cv.addEventListener("pointermove",e=>{if(!drawing)return;e.preventDefault();const p=pos(e);ctx.beginPath();ctx.moveTo(last[0],last[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();last=p});
+    const end=()=>{if(!drawing)return;drawing=false;try{localStorage.setItem(k,cv.toDataURL("image/png"))}catch(_){}};
+    cv.addEventListener("pointerup",end);cv.addEventListener("pointercancel",end);cv.addEventListener("lostpointercapture",end);
+  });
+  document.querySelectorAll("#report .sigclr").forEach(b=>b.addEventListener("click",()=>{
+    const cv=document.querySelector(`#report .sigpad[data-k="${b.dataset.k}"]`),ctx=cv.getContext("2d");
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);ctx.restore();
+    try{localStorage.removeItem(CFG.pfx+"-sig-"+b.dataset.k)}catch(e){}}))}
+
+/* ===== export PDF (2 pages maximum) ===== */
+const PC={ok:[31,138,76],bad:[209,43,43],ink:[28,39,64],mut:[92,106,133],blue:CFG.rgbD,amb:[160,100,0]};
+const pdfClean=t=>String(t).replace(/[’`´]/g,"'").replace(/[  ]/g," ").replace(/…/g,"...").replace(/→/g,">").replace(/×/g,"x");
+const stemOf=it=>pdfClean(it.t.replace(/<[^>]+>/g,"").replace("___","...").replace(/\s+/g," ").trim());
+function exVerdict(e){const ex=EX[e],n=ex.items.length;let f=0;const bad=[];
+  ex.items.forEach((it,i)=>{const t=triesOf(e,i);if(t.length&&t[0]===it.a)f++;else bad.push(it.tag)});
+  const p=f/n,tags=[...new Set(bad)].map(t=>TAGN[t]||t);
+  const v=p===1?"Parfait, aucune faute.":p>=.8?"Très bien.":p>=.5?"Assez bien : relis les règles.":"À revoir : relis cette partie du cours.";
+  return{f,n,p,txt:v+(tags.length?" À revoir : "+tags.join(", ")+".":""),lvl:p>=.8?["Acquis",PC.ok]:p>=.5?["En cours",PC.amb]:["À revoir",PC.bad]}}
+const loadImg=src=>new Promise(r=>{if(!src)return r(null);const im=new Image();im.onload=()=>r(im);im.onerror=()=>r(null);im.src=src});
+async function buildPDF(){
+  const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
+  const W=210,M=12,name=NAME(),g=gradeVal(),s=stats(),gs=String(g).replace(".",",");
+  const date=new Date(ST.meta.end||Date.now()).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"});
+  const setc=c=>doc.setTextColor(c[0],c[1],c[2]);
+  function flow(segs,x,y,w,fs,lh,draw,first){doc.setFontSize(fs);let cx=x+(first||0),cy=y;
+    for(const sg of segs){doc.setFont("helvetica",sg.b?"bold":(sg.i?"italic":"normal"));if(draw)setc(sg.c||PC.ink);
+      for(const wd of pdfClean(sg.t).split(/(\s+)/)){if(wd==="")continue;const ww=doc.getTextWidth(wd);
+        if(/^\s+$/.test(wd)){if(cx>x)cx+=ww;continue}
+        if(cx+ww>x+w&&cx>x){cx=x;cy+=lh}
+        if(draw)doc.text(wd,cx,cy);cx+=ww}}
+    return cy+lh}
+  const mark=(ok,x,y)=>{doc.setLineWidth(.45);if(ok){doc.setDrawColor(...PC.ok);doc.line(x,y-.9,x+.8,y-.1);doc.line(x+.8,y-.1,x+2.1,y-1.9)}else{doc.setDrawColor(...PC.bad);doc.line(x,y-1.8,x+1.8,y);doc.line(x+1.8,y-1.8,x,y)}};
+  const footer=n=>{doc.setFont("helvetica","normal");doc.setFontSize(7);setc(PC.mut);doc.text(pdfClean(`${name} · ${CFG.short} · ${date} · page ${n}/2`),W/2,291,{align:"center"})};
+  doc.setFillColor(...CFG.rgbD);doc.rect(0,0,W,22,"F");
+  doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(16);doc.text("Récapitulatif de l'évaluation",M,11);
+  doc.setFont("helvetica","normal");doc.setFontSize(9.5);doc.text(pdfClean(CFG.fiche+" · CM1"),M,17.5);
+  doc.setFont("helvetica","bold");doc.setFontSize(13);setc(PC.ink);doc.text(pdfClean("Élève : "+name),M,31);
+  doc.setFont("helvetica","normal");doc.setFontSize(9.5);
+  doc.text(pdfClean(`Date : ${date}     Durée : ${fmtT(chronoMs())}`),M,37);
+  doc.text(pdfClean(`Du 1er coup : ${s.first} / ${TOTAL}     Trouvées ensuite : ${s.later}     Erreurs en tout : ${s.err}`),M,42.5);
+  doc.setDrawColor(...PC.bad);doc.setLineWidth(1);doc.circle(W-M-14,36,13);doc.setLineWidth(.35);doc.circle(W-M-14,36,11.6);
+  doc.setFont("helvetica","bold");doc.setTextColor(...PC.bad);doc.setFontSize(21);doc.text(pdfClean(gs),W-M-14,36.5,{align:"center"});doc.setFontSize(9);doc.text("/ 20",W-M-14,42,{align:"center"});
+  let y=54;doc.setFont("helvetica","bold");doc.setFontSize(11);setc(PC.blue);doc.text("Résultats par exercice (bonnes réponses du 1er coup)",M,y);y+=3;
+  const cx=[M,M+8,M+56,M+72,M+96],cw=[8,48,16,24,W-M-(M+96)];
+  const head=()=>{doc.setFillColor(...CFG.rgbL);doc.rect(M,y,W-2*M,6,"F");doc.setFont("helvetica","bold");doc.setFontSize(8);setc(PC.ink);
+    ["N°","Compétence","Score","Niveau","Commentaire"].forEach((h,i)=>doc.text(h,cx[i]+1.2,y+4.1));y+=6};
+  head();
+  EX.forEach((ex,e)=>{const v=exVerdict(e);doc.setFontSize(7.8);
+    const hh=Math.max(6.6,flow([{t:v.txt}],0,0,cw[4]-2.4,7.8,3.5,false)+1.6-3.5+3.5);
+    if(e%2===1){doc.setFillColor(248,249,253);doc.rect(M,y,W-2*M,hh,"F")}
+    doc.setFont("helvetica","bold");doc.setFontSize(8);setc(PC.ink);doc.text(String(e+1),cx[0]+1.2,y+4.2);
+    doc.setFont("helvetica","normal");doc.text(pdfClean(ex.comp),cx[1]+1.2,y+4.2,{maxWidth:cw[1]-2});
+    doc.setFont("helvetica","bold");doc.text(`${v.f} / ${v.n}`,cx[2]+1.2,y+4.2);
+    setc(v.lvl[1]);doc.text(pdfClean(v.lvl[0]),cx[3]+1.2,y+4.2);
+    flow([{t:v.txt,c:v.p===1?PC.ok:PC.bad}],cx[4]+1.2,y+4.2,cw[4]-2.4,7.8,3.5,true);
+    doc.setDrawColor(215,224,240);doc.setLineWidth(.2);doc.line(M,y+hh,W-M,y+hh);y+=hh});
+  doc.setFillColor(...CFG.rgbL);doc.rect(M,y,W-2*M,6.4,"F");doc.setFont("helvetica","bold");doc.setFontSize(8.5);setc(PC.ink);
+  doc.text("Total",cx[1]+1.2,y+4.4);doc.text(`${s.first} / ${TOTAL}`,cx[2]+1.2,y+4.4);setc(PC.bad);doc.text(`Note : ${gs} / 20`,cx[3]+1.2,y+4.4);y+=11;
+  const weak=[...new Set(EX.flatMap((ex,e)=>ex.items.filter((it,i)=>{const t=triesOf(e,i);return !(t.length&&t[0]===it.a)}).map(it=>it.tag)))];
+  const P=[apprec(g,name)];
+  if(weak.length)P.push("À revoir avant l'évaluation : "+weak.map(t=>TAGN[t]||t).join(", ")+".");
+  doc.setFont("helvetica","bold");doc.setFontSize(11);setc(PC.blue);doc.text("Appréciation",M,y);y+=5;
+  P.forEach(t=>{y=flow([{t,c:PC.bad,b:true,i:true}],M,y,W-2*M,9.5,4.4,true)+.8});
+  y+=2;
+  if(weak.length){doc.setFont("helvetica","bold");doc.setFontSize(10);setc(PC.blue);doc.text("Les règles à relire",M,y);y+=4.6;
+    weak.forEach(t=>{doc.setFillColor(...PC.bad);doc.circle(M+1.2,y-1,.6,"F");y=flow([{t:REVOIR[t]||t}],M+4,y,W-2*M-4,8.2,3.7,true)+.3})}
+  const sy=Math.max(y+5,222),bw=(W-2*M-8)/2,bh=Math.max(20,Math.min(36,284-sy-2));
+  const imgs=[await loadImg(sget(CFG.pfx+"-sig-parent")),await loadImg(sget(CFG.pfx+"-sig-child"))];
+  ["Signature du parent","Signature de "+name].forEach((lab,i)=>{const x=M+i*(bw+8);doc.setFont("helvetica","bold");doc.setFontSize(8.5);setc(PC.ink);doc.text(pdfClean(lab),x,sy);
+    doc.setDrawColor(150,140,120);doc.setLineWidth(.3);doc.setLineDashPattern([1.5,1.2],0);doc.rect(x,sy+2,bw,bh);doc.setLineDashPattern([],0);
+    const im=imgs[i];if(im&&im.naturalWidth){const r=Math.min((bw-4)/im.naturalWidth,(bh-4)/im.naturalHeight);const w=im.naturalWidth*r,h=im.naturalHeight*r;doc.addImage(im,"PNG",x+(bw-w)/2,sy+2+(bh-h)/2,w,h)}});
+  footer(1);
+  doc.addPage();
+  doc.setFillColor(...CFG.rgbD);doc.rect(0,0,W,13,"F");doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(13);doc.text(pdfClean(`Détail des réponses de ${name}`),M,8.8);
+  doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("1ère réponse donnée, puis la correction",W-M,8.6,{align:"right"});
+  doc.setFontSize(7.5);setc(PC.ink);mark(true,M,18.4);doc.text("juste du 1er coup",M+3.4,18.4);mark(false,M+34,18.4);doc.text("erreur  >  réponse tapée  >  correction",M+37.6,18.4);
+  const top=22,bottom=286,colW=(W-2*M-6)/2;
+  function lay(fs,draw){const lh=fs*.43+.45;let col=0,yy=top;const X=c=>M+c*(colW+6);
+    const need=h=>{if(yy+h>bottom){if(col===1)return false;col=1;yy=top}return true};
+    for(let e=0;e<EX.length;e++){const ex=EX[e],v=exVerdict(e);
+      if(!need(lh*2+1))return false;yy+=1.2;
+      if(draw){doc.setFont("helvetica","bold");doc.setFontSize(fs+.7);setc(PC.blue);doc.text(pdfClean(`Exercice ${e+1} · ${ex.comp}  (${v.f}/${v.n})`),X(col),yy+lh*.7)}
+      doc.setFontSize(fs+.7);yy+=lh+.8;
+      for(let i=0;i<ex.items.length;i++){const it=ex.items[i],t=triesOf(e,i),st=status(e,i),first=t.length&&t[0]===it.a;
+        const segs=[{t:(i+1)+". ",b:true},{t:stemOf(it)+"  ",c:PC.ink}];
+        if(first)segs.push({t:"> "+pdfClean(it.a),c:PC.ok,b:true});
+        else{if(t.length)segs.push({t:pdfClean(t[0]),c:PC.bad});else segs.push({t:"pas de réponse",c:PC.bad,i:true});
+          segs.push({t:"  >  ",c:PC.mut},{t:pdfClean(it.a),c:PC.ok,b:true});
+          if(st==="later"&&t.length>1)segs.push({t:"  (retrouvé ensuite)",c:PC.mut,i:true});
+          else if(st==="retry")segs.push({t:"  (non corrigé)",c:PC.mut,i:true})}
+        const h=flow(segs,0,0,colW-4.2,fs,lh,false)+.5;
+        if(!need(h))return false;
+        if(draw){mark(!!first,X(col)+.2,yy+lh*.72);flow(segs,X(col)+4.2,yy+lh*.72,colW-4.2,fs,lh,true)}
+        yy+=h}}
+    return true}
+  let fs=8.5;while(fs>4.8&&!lay(fs,false))fs-=.25;
+  lay(fs,true);footer(2);
+  return doc}
+function pdfName(){const d=new Date(ST.meta.end||Date.now()),iso=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  return `Recap-${CFG.slug}-${noacc(NAME()).replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"")||"eleve"}-${iso}.pdf`}
+$("pdfBtn").addEventListener("click",async()=>{const m=$("pdfMsg"),b=$("pdfBtn");
+  if(!ST.meta.done)return;b.disabled=true;m.className="msg";m.textContent="Création du PDF…";
+  try{if(!window.jspdf)throw new Error("module PDF absent");
+    const doc=await buildPDF(),blob=doc.output("blob");
+    let dl=null;try{dl=(window.claude&&window.claude.use)?await window.claude.use("downloads"):null}catch(e){dl=null}
+    if(!dl){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=pdfName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+    else await dl.save({filename:pdfName(),data:blob});m.className="msg ok";m.textContent="PDF enregistré (2 pages)."}
+  catch(e){const c=e&&e.code;m.className="msg bad";m.textContent=c==="declined"?"Téléchargement annulé.":c==="rate_limited"?"Une demande est déjà ouverte, réessaie dans un instant.":"Le PDF n'a pas pu être créé ("+(c||(e&&e.message)||"erreur")+")."}
+  finally{b.disabled=!ST.meta.done}});
+
+buildAll();renderAll();applyPin();applyName();
+(function(){const sb=$("sb"),th=$("sbt");let drag=false;
+  const dims=()=>{const h=window.innerHeight,dh=Math.max(document.documentElement.scrollHeight,document.body.scrollHeight);return{h,dh,max:Math.max(1,dh-h)}};
+  function upd(){const{h,dh,max}=dims();const tH=Math.max(64,h*h/dh);th.style.height=tH+"px";th.style.top=((window.scrollY/max)*(h-tH))+"px";sb.hidden=dh<=h+4}
+  function go(y){const{h,dh,max}=dims();const tH=Math.max(64,h*h/dh);const r=Math.min(1,Math.max(0,(y-tH/2)/(h-tH)));window.scrollTo(0,r*max)}
+  sb.addEventListener("pointerdown",e=>{drag=true;th.classList.add("drag");sb.setPointerCapture(e.pointerId);go(e.clientY);e.preventDefault()});
+  sb.addEventListener("pointermove",e=>{if(drag){go(e.clientY);e.preventDefault()}});
+  const end=()=>{drag=false;th.classList.remove("drag")};
+  sb.addEventListener("pointerup",end);sb.addEventListener("pointercancel",end);
+  window.addEventListener("scroll",upd,{passive:true});window.addEventListener("resize",upd);
+  new ResizeObserver(upd).observe(document.body);upd();setTimeout(upd,600);
+})();
+</script>
+</body>
+</html>
