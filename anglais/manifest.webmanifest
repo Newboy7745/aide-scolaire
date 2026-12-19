@@ -1,6 +1,6 @@
 {
-  "name": "Speak Up",
-  "short_name": "Speak Up",
+  "name": "Chatterbox",
+  "short_name": "Chatterbox",
   "description": "Parle anglais avec ta mascotte, corrections en direct",
   "start_url": "./index.html",
   "scope": "./",
