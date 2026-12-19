@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101e2d">
+<meta name="color-scheme" content="dark">
+<title>Speak Up</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* Mise en page : une seule colonne centrée ; accueil (scénarios + fautes) puis scène de conversation avec l'orbe au centre. */
+:root{
+  --ink:#101e2d; --panel:#192c40; --panel-2:#21384f; --line:#2c4560;
+  --text:#eaf1f7; --muted:#9bb0c4;
+  --listen:#5bb5f0; --speak:#f2b544; --good:#62d6a0; --bad:#ff8383;
+  --font:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--ink);color:var(--text);font-family:var(--font);font-size:16px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-top:max(12px,env(safe-area-inset-top,0px));padding-bottom:max(12px,env(safe-area-inset-bottom,0px));
+  -webkit-tap-highlight-color:transparent}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px;min-height:100%}
+h1{font-size:1.5rem;margin:0;letter-spacing:-.01em}
+h2{font-size:.78rem;margin:0 0 8px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--listen);outline-offset:2px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.profiles{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:6px 14px;font-size:.9rem;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--text);color:var(--ink);border-color:var(--text);font-weight:600}
+.chip:disabled{opacity:.55;cursor:default}
+.banner{background:#3a2b1c;border:1px solid #6b4b25;color:#ffd9a3;border-radius:10px;padding:10px 12px;font-size:.92rem}
+.banner[hidden]{display:none}
+
+/* Accueil */
+.scen{display:grid;gap:10px}
+.scen button{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.scen button:hover{background:var(--panel-2)}
+.scen strong{font-size:1.05rem}
+.scen span{color:var(--muted);font-size:.9rem}
+.opts{display:grid;gap:10px;background:var(--panel);border-radius:12px;padding:12px 14px}
+.opts label{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:.95rem}
+.opts small{display:block;color:var(--muted);font-size:.8rem}
+.opts select{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.opts input[type=checkbox]{width:22px;height:22px;accent-color:var(--listen)}
+.faults{background:var(--panel);border-radius:12px;padding:12px 14px}
+.faults ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.faults li{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:.92rem;min-width:0}
+.faults .n{font-variant-numeric:tabular-nums;background:var(--panel-2);border-radius:6px;padding:0 8px;font-weight:700;align-self:start}
+.faults .w{color:var(--bad);text-decoration:line-through;overflow-wrap:anywhere}
+.faults .r{color:var(--good);overflow-wrap:anywhere}
+.faults .t{grid-column:2;color:var(--muted);font-size:.84rem}
+.empty{color:var(--muted);font-size:.92rem;margin:0}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;padding:4px 0;font-size:.85rem;justify-self:start}
+
+/* Scène */
+body.in-stage{overflow:hidden}
+body.in-stage .wrap{height:100%;min-height:0}
+#stage .log{min-height:0}
+#stage[hidden],#home[hidden]{display:none}
+#stage{display:flex;flex-direction:column;gap:12px;flex:1;min-height:0}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bar .title{color:var(--muted);font-size:.9rem}
+.end{background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--text)}
+.log{flex:1;min-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px}
+.msg{max-width:88%;padding:10px 14px;border-radius:16px;overflow-wrap:anywhere}
+.msg.bot{background:var(--panel);align-self:flex-start;border-bottom-left-radius:4px}
+.msg.me{background:#274e73;align-self:flex-end;border-bottom-right-radius:4px}
+.fix{align-self:stretch;border:1px solid #3d6b57;background:#16322a;border-radius:12px;padding:10px 14px;display:grid;gap:4px;font-size:.95rem}
+.fix .w{color:var(--bad);text-decoration:line-through}
+.fix .r{color:var(--good);font-weight:600}
+.fix .t{color:#bcd5c9;font-size:.88rem}
+.fix .x{color:var(--muted);font-size:.85rem}
+.live{min-height:1.5em;color:var(--muted);font-style:italic;text-align:center;overflow-wrap:anywhere}
+.mic{display:flex;flex-direction:column;align-items:center;gap:16px;padding-top:10px}
+.orb{width:92px;height:92px;border-radius:50%;border:0;background:var(--panel-2);display:grid;place-items:center;position:relative;transition:background .2s}
+.orb svg{width:36px;height:36px;fill:var(--text)}
+.orb::before{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid transparent}
+.orb[data-mode="listening"]{background:var(--listen)}
+.orb[data-mode="listening"] svg{fill:var(--ink)}
+.orb[data-mode="listening"]::before{border-color:var(--listen);animation:pulse 1.6s ease-out infinite}
+.orb[data-mode="speaking"]{background:var(--speak)}
+.orb[data-mode="speaking"] svg{fill:var(--ink)}
+.orb[data-mode="speaking"]::before{border-color:var(--speak);animation:pulse 1s ease-out infinite}
+.orb[data-mode="thinking"]{background:var(--panel-2)}
+.orb[data-mode="thinking"]::before{border-color:var(--muted);border-top-color:transparent;animation:spin 1s linear infinite}
+@keyframes pulse{from{transform:scale(.92);opacity:1}to{transform:scale(1.28);opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.orb::before{animation:none!important}}
+.status{font-size:.95rem;color:var(--muted)}
+.type{display:flex;gap:8px}
+.type input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.type button{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:0 14px}
+.sum{background:var(--panel);border-radius:12px;padding:14px;display:grid;gap:6px}
+.sum[hidden]{display:none}
+.sum .big{font-size:1.1rem;font-weight:600}
+.primary{background:var(--text);color:var(--ink);border:0;border-radius:10px;padding:10px 16px;font-weight:700;justify-self:start}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Speak Up</h1>
+    <div class="profiles" role="group" aria-label="Profil">
+      <button class="chip" aria-pressed="true">Khalid</button>
+      <button class="chip" disabled title="Bientôt">Selman · bientôt</button>
+      <button class="chip" disabled title="Bientôt">Jandal · bientôt</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" hidden>Ce navigateur ne gère pas la reconnaissance vocale. Ouvre Speak Up dans Chrome pour parler. Tu peux quand même écrire tes réponses.</div>
+
+  <main id="home">
+    <section>
+      <h2>Choisis une conversation</h2>
+      <div class="scen" id="scen"></div>
+    </section>
+    <section style="margin-top:16px">
+      <h2>Réglages</h2>
+      <div class="opts">
+        <label><span>Temps de silence avant que je réponde<small>Plus long si tu cherches tes mots.</small></span>
+          <select id="patience"><option value="1200">Court</option><option value="1800" selected>Normal</option><option value="2600">Patient</option></select></label>
+        <label><span>Voix plus lente<small>Utile pour bien entendre chaque mot.</small></span><input type="checkbox" id="slow"></label>
+        <label><span>Mode casque<small>Tu peux m'interrompre en parlant. Sans casque, laisse décoché pour éviter l'écho.</small></span><input type="checkbox" id="headset"></label>
+      </div>
+    </section>
+    <section class="faults" style="margin-top:16px">
+      <h2>Mes fautes fréquentes</h2>
+      <div id="faults"></div>
+    </section>
+  </main>
+
+  <section id="stage" hidden>
+    <div class="bar"><span class="title" id="stitle"></span><button class="end" id="end">Terminer</button></div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="sum" id="sum" hidden></div>
+    <div class="live" id="live"></div>
+    <div class="mic">
+      <button class="orb" id="orb" data-mode="idle" aria-label="Micro">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.91V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.59A6 6 0 0 0 18 11.5Z"/></svg>
+      </button>
+      <div class="status" id="status"></div>
+    </div>
+    <form class="type" id="typeForm" autocomplete="off">
+      <input id="typed" type="text" placeholder="Ou écris ta réponse en anglais" aria-label="Écrire ta réponse">
+      <button type="submit">Envoyer</button>
+    </form>
+  </section>
+</div>
+
+<script src="engine.js"></script>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const E = window.Engine;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const S = { scen: null, step: 0, cur: null, running: false, speaking: false, processing: false, want: false,
+            live: '', timer: null, expect: null, tries: 0, pendingQ: '', lastBot: '', free: false, usedTopics: [], turns: 0, issues: [], cancel: null };
+let rec = null, voice = null;
+
+/* ---------- Statistiques locales ---------- */
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem('speakup.stats') || '{}'); } catch (e) { return {}; } },
+  set(v) { try { localStorage.setItem('speakup.stats', JSON.stringify(v)); } catch (e) {} },
+  clear() { try { localStorage.removeItem('speakup.stats'); } catch (e) {} },
+};
+function recordIssues(list) {
+  const st = store.get(); st.faults = st.faults || {};
+  for (const i of list) {
+    const f = st.faults[i.id] || { n: 0 };
+    f.n++; f.wrong = i.wrong; f.right = i.right; f.tip = i.tip; st.faults[i.id] = f;
+  }
+  store.set(st);
+}
+function renderFaults() {
+  const st = store.get(); const el = $('#faults'); el.textContent = '';
+  const arr = Object.values(st.faults || {}).sort((a, b) => b.n - a.n).slice(0, 6);
+  if (!arr.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'Rien pour l\'instant. Après ta première conversation, tes fautes les plus fréquentes apparaîtront ici.'; el.appendChild(p); return; }
+  const ul = document.createElement('ul');
+  for (const f of arr) {
+    const li = document.createElement('li');
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = '×' + f.n;
+    const body = document.createElement('div');
+    const w = document.createElement('span'); w.className = 'w'; w.textContent = f.wrong;
+    const arrow = document.createTextNode('  →  ');
+    const r = document.createElement('span'); r.className = 'r'; r.textContent = f.right;
+    const t = document.createElement('div'); t.className = 't'; t.textContent = f.tip;
+    body.append(w, arrow, r, t); li.append(n, body); ul.appendChild(li);
+  }
+  el.appendChild(ul);
+  const b = document.createElement('button'); b.className = 'link'; b.textContent = 'Effacer mes statistiques';
+  b.onclick = () => { store.clear(); renderFaults(); };
+  el.appendChild(b);
+}
+
+/* ---------- Accueil ---------- */
+function renderScenarios() {
+  const box = $('#scen');
+  for (const [key, sc] of Object.entries(E.SCENARIOS)) {
+    const b = document.createElement('button');
+    const a = document.createElement('strong'); a.textContent = sc.title;
+    const c = document.createElement('span'); c.textContent = sc.blurb;
+    b.append(a, c); b.onclick = () => start(key); box.appendChild(b);
+  }
+}
+
+/* ---------- Voix de synthèse ---------- */
+function pickVoice() {
+  const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
+  const en = vs.filter((v) => /^en[-_](GB|US|AU|IE)/i.test(v.lang));
+  voice = en.find((v) => /google uk english female|natural|online/i.test(v.name)) || en.find((v) => /^en[-_]GB/i.test(v.lang)) || en[0] || null;
+}
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+function say(text, rate) {
+  return new Promise((resolve) => {
+    S.lastBot = text; bubble('bot', text);
+    const parts = (text.match(/[^.!?]+[.!?]*/g) || [text]).map((p) => p.trim()).filter(Boolean);
+    S.speaking = true; setMode('speaking'); pauseRec();
+    let i = 0, done = false, wd = null;
+    const finish = () => { if (done) return; done = true; clearTimeout(wd); S.speaking = false; S.cancel = null; resolve(); };
+    S.cancel = () => { try { speechSynthesis.cancel(); } catch (e) {} finish(); };
+    const next = () => {
+      clearTimeout(wd);
+      if (done) return;
+      if (!window.speechSynthesis || i >= parts.length || !S.running) { finish(); return; }
+      const p = parts[i++];
+      const u = new SpeechSynthesisUtterance(p);
+      u.lang = 'en-GB'; if (voice) u.voice = voice;
+      u.rate = rate || ($('#slow').checked ? 0.78 : 0.95);
+      u.onend = next; u.onerror = next;
+      wd = setTimeout(next, 2500 + p.length * 120); /* garde-fou si le navigateur ne signale pas la fin */
+      try { speechSynthesis.speak(u); } catch (e) { next(); }
+    };
+    try { speechSynthesis.cancel(); } catch (e) {}
+    next();
+  });
+}
+
+/* ---------- Micro ---------- */
+function setupRec() {
+  if (!SR) { $('#banner').hidden = false; return; }
+  rec = new SR();
+  rec.lang = 'en-GB'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+  rec.onresult = (e) => {
+    let t = '';
+    for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript + ' ';
+    t = t.trim(); if (!t) return;
+    if (S.speaking) {
+      if ($('#headset').checked && t.split(/\s+/).length >= 2) { S.cancel && S.cancel(); } else return;
+    }
+    if (S.processing || !S.running) return;
+    S.live = t; $('#live').textContent = t;
+    clearTimeout(S.timer); S.timer = setTimeout(endTurn, +$('#patience').value);
+  };
+  rec.onerror = (e) => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { S.want = false; setStatus('Micro refusé. Autorise le micro dans les réglages du site, puis relance.'); }
+  };
+  rec.onend = () => { if (S.want && S.running) setTimeout(() => { try { rec.start(); } catch (e) {} }, 200); };
+}
+function listen() { if (!S.running) return; setMode('listening'); S.want = true; if (rec) { try { rec.start(); } catch (e) {} } }
+function pauseRec() { if ($('#headset').checked) return; S.want = false; if (rec) { try { rec.stop(); } catch (e) {} } }
+function endTurn() {
+  const text = S.live.trim(); S.live = ''; $('#live').textContent = ''; if (!text || S.processing) return;
+  S.processing = true; setMode('thinking');
+  if (rec) { try { rec.stop(); } catch (e) {} }
+  handle(text).catch((err) => console.error(err)).finally(() => { S.processing = false; if (S.running && !S.speaking) listen(); });
+}
+
+/* ---------- UI de la scène ---------- */
+const MODE_TXT = { idle: 'Appuie pour reprendre', listening: 'Je t\'écoute…', thinking: 'Je réfléchis…', speaking: 'Je parle…' };
+function setMode(m) { $('#orb').dataset.mode = m; setStatus(MODE_TXT[m]); }
+function setStatus(t) { $('#status').textContent = t; }
+function bubble(who, text) {
+  const d = document.createElement('div'); d.className = 'msg ' + who;
+  d.textContent = who === 'me' ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+  $('#log').appendChild(d); scroll();
+}
+function showFix(issues, full) {
+  const d = document.createElement('div'); d.className = 'fix';
+  for (const i of issues.slice(0, 3)) {
+    const l = document.createElement('div');
+    const w = document.createElement('span'); w.className = 'w'; w.textContent = i.wrong;
+    const r = document.createElement('span'); r.className = 'r'; r.textContent = i.right;
+    l.append(w, document.createTextNode('  →  '), r);
+    const t = document.createElement('div'); t.className = 't'; t.textContent = i.tip;
+    d.append(l, t);
+  }
+  const x = document.createElement('div'); x.className = 'x'; x.textContent = 'À répéter : ' + full;
+  d.appendChild(x); $('#log').appendChild(d); scroll();
+}
+function scroll() { const l = $('#log'); l.scrollTop = l.scrollHeight; }
+
+/* ---------- Déroulé de la conversation ---------- */
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const words = (t) => t.trim().split(/\s+/).length;
+function nextQ() {
+  const sc = S.scen;
+  if (S.step < sc.steps.length) { S.cur = sc.steps[S.step]; return S.cur.q; }
+  let intro = '';
+  if (!S.free) { S.free = true; intro = 'That was the last question of this scenario, but let us keep talking. '; }
+  const left = E.FREE_TOPICS.filter((q) => !S.usedTopics.includes(q));
+  const q = left.length ? pick(left) : pick(E.FREE_TOPICS);
+  S.usedTopics.push(q); S.cur = { q, react: [] };
+  return intro + q;
+}
+function reaction(text) {
+  const t = text.toLowerCase();
+  for (const r of (S.cur && S.cur.react) || []) if (r.re.test(t)) return r.say;
+  return pick(E.FILLERS);
+}
+
+async function handle(text) {
+  bubble('me', text); S.turns++;
+  const cmd = E.command(text);
+  if (cmd === 'repeat') { await say(S.lastBot); return; }
+  if (cmd === 'slower') { $('#slow').checked = true; await say('Of course, I will speak more slowly. ' + (S.expect ? S.expect : S.cur.q), 0.7); return; }
+  if (cmd === 'simplify') { await say(S.expect ? 'Just repeat after me: ' + S.expect : 'No problem. Let me say it again, slowly. ' + S.cur.q, 0.7); return; }
+  if (cmd === 'stop') { await finishSession(true); return; }
+  if (cmd === 'skip') { S.expect = null; S.step++; await say(nextQ()); return; }
+  if (cmd === 'about-you') { S.step++; await say('I am a computer, so I do not have a day like yours, but I love talking with you. ' + nextQ()); return; }
+
+  if (S.expect) { /* l'utilisateur répète la phrase corrigée */
+    const sim = E.similarity(text, S.expect);
+    if (sim >= 0.8 || (sim >= 0.5 && E.check(text).length === 0)) { const q = S.pendingQ; S.expect = null; await say(pick(E.PRAISE) + ' ' + q); return; }
+    S.tries++;
+    if (S.tries >= 2) { const q = S.pendingQ, ex = S.expect; S.expect = null; await say('No problem, it is a difficult one. The sentence is: ' + ex + '. Let us move on. ' + q, 0.8); return; }
+    await say(pick(E.RETRY) + ' ' + S.expect, 0.8); return;
+  }
+
+  const issues = E.check(text);
+  const react = reaction(text);
+  S.step++;
+  const q = nextQ();
+  if (issues.length) {
+    recordIssues(issues); S.issues.push(...issues);
+    const full = E.clauseFix(text, issues);
+    showFix(issues, full);
+    S.expect = full; S.tries = 0; S.pendingQ = q;
+    await say(react + ' Quick correction. Repeat after me: ' + full + '.');
+  } else {
+    const nice = words(text) >= 6 && Math.random() < 0.5 ? ' No mistakes in that sentence. ' : ' ';
+    await say(react + nice + q);
+  }
+}
+
+async function start(key) {
+  S.scen = E.SCENARIOS[key]; S.step = 0; S.running = true; S.free = false; S.usedTopics = []; S.turns = 0; S.issues = []; S.expect = null; S.processing = false;
+  document.body.classList.add('in-stage'); $('#home').hidden = true; $('#stage').hidden = false; $('#log').textContent = ''; $('#sum').hidden = true; $('#stitle').textContent = S.scen.title;
+  setupRecOnce();
+  const q = nextQ();
+  await say('Hello! Let us practise together. Speak naturally, and I will help you with small corrections. ' + q);
+  if (S.running) listen();
+}
+let recReady = false;
+function setupRecOnce() { if (!recReady) { setupRec(); recReady = true; } }
+
+async function finishSession(spoken) {
+  clearTimeout(S.timer); S.want = false; if (rec) { try { rec.stop(); } catch (e) {} }
+  if (S.cancel) S.cancel();
+  const n = S.issues.length;
+  const sum = $('#sum'); sum.textContent = '';
+  const big = document.createElement('div'); big.className = 'big';
+  big.textContent = n ? n + (n > 1 ? ' fautes à travailler' : ' faute à travailler') + ' sur ' + S.turns + ' réponses' : 'Aucune faute détectée sur ' + S.turns + ' réponses';
+  sum.appendChild(big);
+  const freq = {}; S.issues.forEach((i) => { freq[i.id] = freq[i.id] || { c: 0, i }; freq[i.id].c++; });
+  Object.values(freq).sort((a, b) => b.c - a.c).slice(0, 3).forEach((f) => {
+    const p = document.createElement('div'); p.textContent = f.i.wrong + '  →  ' + f.i.right + '   (' + f.i.tip + ')'; sum.appendChild(p);
+  });
+  const again = document.createElement('button'); again.className = 'primary'; again.textContent = 'Retour à l\'accueil'; again.onclick = backHome; sum.appendChild(again);
+  sum.hidden = false; S.running = false; setMode('idle'); setStatus('Session terminée');
+  if (spoken) { S.running = true; try { await say(n ? 'Great work today. We will practise those mistakes again next time. Goodbye!' : 'Great work today. Goodbye!'); } catch (e) {} S.running = false; }
+  renderFaults();
+}
+function backHome() { S.running = false; S.want = false; if (rec) { try { rec.stop(); } catch (e) {} } try { speechSynthesis.cancel(); } catch (e) {} document.body.classList.remove('in-stage'); $('#stage').hidden = true; $('#home').hidden = false; renderFaults(); }
+
+/* ---------- Événements ---------- */
+$('#end').onclick = () => { if (S.running) finishSession(false); else backHome(); };
+$('#orb').onclick = () => { if (!S.running) return; if (S.speaking) { S.cancel && S.cancel(); listen(); } else if (S.want) { S.live ? endTurn() : null; } else listen(); };
+$('#typeForm').onsubmit = (e) => { e.preventDefault(); const v = $('#typed').value.trim(); if (!v || !S.running) return; $('#typed').value = ''; if (S.speaking) S.cancel && S.cancel(); S.live = v; endTurn(); };
+['patience', 'slow', 'headset'].forEach((id) => { const el = $('#' + id); try { const v = localStorage.getItem('speakup.' + id); if (v !== null) { el.type === 'checkbox' ? (el.checked = v === '1') : (el.value = v); } } catch (e) {} el.onchange = () => { try { localStorage.setItem('speakup.' + id, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value); } catch (e) {} }; });
+if (!SR) $('#banner').hidden = false;
+renderScenarios(); renderFaults();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
