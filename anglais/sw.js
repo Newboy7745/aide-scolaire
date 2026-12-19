@@ -1,7 +1,7 @@
-const V = 'speakup-v2';
+const V = 'speakup-v3';
 const FILES = ['./', './index.html', './engine.js', './ai.js', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './fonts/poppins-medium.woff2', './fonts/poppins-bold.woff2',
-  ...['present','wave','sit','think','oops','thumbs','cheer','cool','love','talk0','talk1','talk2','talk3'].map((n) => './img/' + n + '.webp')];
+  ...['present','wave','sit','think','oops','thumbs','cheer','cool','love','ear','clap',...['palms','tip','open','side'].flatMap((g) => [0,1,2,3].map((k) => g + k))].map((n) => './img/' + n + '.webp')];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

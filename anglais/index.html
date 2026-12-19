@@ -48,6 +48,9 @@ button{cursor:pointer;border:0;background:none}
 .chip{background:rgba(255,255,255,.6);border-radius:999px;padding:5px 12px;font-size:.85rem;color:var(--muted)}
 .chip[aria-pressed="true"]{background:var(--ink);color:#fff;font-weight:700}
 .chip:disabled{cursor:default}
+.install{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--ink);color:#fff;border-radius:18px;padding:13px 16px;font-weight:700;font-size:1rem;box-shadow:0 5px 0 #0c1526}
+.install svg{width:22px;fill:#fff}
+.howto svg{width:100%;max-width:320px;justify-self:center}
 .keyband{background:#fff3c4;border-radius:18px;padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:.88rem;line-height:1.3;box-shadow:0 3px 0 rgba(150,110,0,.15)}
 .keyband button{background:var(--ink);color:#fff;border-radius:12px;padding:8px 12px;font-weight:700;font-size:.85rem;white-space:nowrap}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -56,6 +59,8 @@ button{cursor:pointer;border:0;background:none}
 .card b{font-size:1.02rem;display:block;line-height:1.15;position:relative;z-index:1;max-width:70%}
 .card span{font-size:.76rem;display:block;margin-top:2px;position:relative;z-index:1;max-width:62%;line-height:1.3}
 .card img{position:absolute;right:-6px;bottom:-12px;height:106px;pointer-events:none}
+.card.wide{grid-column:1/-1;min-height:112px}
+.card.wide span{max-width:70%}
 .panel{background:#fff;border-radius:22px;padding:14px 16px;box-shadow:0 4px 0 rgba(30,60,110,.1)}
 .panel h2{font-size:1rem;margin:0 0 8px}
 .faults{list-style:none;margin:0;padding:0;display:grid;gap:10px}
@@ -80,7 +85,7 @@ body.in-stage .wrap{height:100%;min-height:0}
 .fix p{margin:0;font-size:.8rem;color:var(--muted);line-height:1.3}
 .rep{background:#ffe9a8;border-radius:16px;padding:9px 14px;font-weight:700;font-size:.95rem;flex:none}
 .area{flex:1;min-height:120px;position:relative;display:flex;justify-content:center;align-items:flex-end}
-.mascot{position:relative;height:100%;aspect-ratio:439/839;max-width:100%}
+.mascot{position:relative;height:100%;aspect-ratio:340/585;max-width:100%}
 .mascot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;opacity:0;pointer-events:none}
 .mascot img.on{opacity:1}
 .mascot.pop{animation:pop .35s ease-out}
@@ -160,6 +165,10 @@ body.in-stage .wrap{height:100%;min-height:0}
       <img src="img/present.webp" alt="Ta mascotte">
       <div class="bub"><span id="hello">Hello Khalid!</span><small id="helloSub">On parle anglais quelques minutes ?</small></div>
     </section>
+    <button class="install" id="installBtn" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4l3.3 3.3V4a1 1 0 0 1 1-1ZM5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2Z"/></svg>
+      Télécharger l'application
+    </button>
     <div class="keyband" id="keyband" hidden>
       <span>Ajoute ta clé Gemini gratuite pour que je comprenne vraiment tout ce que tu me dis.</span>
       <button id="keyBtn">Ajouter</button>
@@ -233,6 +242,29 @@ body.in-stage .wrap{height:100%;min-height:0}
   </div>
 </div>
 
+<!-- ================= INSTALLATION (si le bouton automatique n'est pas proposé) ================= -->
+<div class="sheet" id="install" hidden>
+  <div class="howto">
+    <div class="row"><h2>Installer Speak Up</h2><button class="btn ghost" id="closeInstall">Fermer</button></div>
+    <p class="muted" style="color:var(--ink)">Sur ton Samsung, dans Chrome :</p>
+    <svg viewBox="0 0 320 300" role="img" aria-label="Menu de Chrome : les trois points en haut à droite, puis Installer l'application">
+      <rect x="70" y="6" width="180" height="288" rx="26" fill="#1d2b44"/><rect x="80" y="18" width="160" height="264" rx="18" fill="#e8f6ff"/>
+      <rect x="80" y="18" width="160" height="34" rx="18" fill="#fff"/><rect x="92" y="28" width="100" height="14" rx="7" fill="#d6e4f2"/>
+      <circle cx="224" cy="35" r="14" fill="none" stroke="#ff6b4a" stroke-width="4"/><circle cx="224" cy="28" r="2.4" fill="#1d2b44"/><circle cx="224" cy="35" r="2.4" fill="#1d2b44"/><circle cx="224" cy="42" r="2.4" fill="#1d2b44"/>
+      <text x="262" y="30" font-size="15" font-weight="700" fill="#ff6b4a">1</text>
+      <rect x="128" y="58" width="108" height="112" rx="10" fill="#fff" stroke="#d6e4f2" stroke-width="2"/>
+      <rect x="138" y="70" width="70" height="8" rx="4" fill="#d6e4f2"/><rect x="138" y="88" width="80" height="8" rx="4" fill="#d6e4f2"/>
+      <rect x="132" y="102" width="100" height="26" rx="8" fill="#ffe9a8" stroke="#ff6b4a" stroke-width="3"/>
+      <text x="138" y="119" font-size="10" font-weight="700" fill="#1d2b44">Installer l'appli</text>
+      <rect x="138" y="140" width="66" height="8" rx="4" fill="#d6e4f2"/><rect x="138" y="156" width="76" height="8" rx="4" fill="#d6e4f2"/>
+      <text x="246" y="121" font-size="15" font-weight="700" fill="#ff6b4a">2</text>
+      <rect x="96" y="190" width="56" height="56" rx="14" fill="#bfe6ff"/><text x="124" y="262" font-size="9" text-anchor="middle" fill="#1d2b44">Speak Up</text>
+    </svg>
+    <ol class="steps"><li>Appuie sur les <b>trois points</b> en haut à droite de Chrome.</li><li>Choisis <b>« Installer l'application »</b> (ou « Ajouter à l'écran d'accueil »).</li><li>L'icône Speak Up apparaît sur ton écran d'accueil.</li></ol>
+    <p class="muted">Sur ton PC, dans Chrome : clique sur la petite icône d'installation à droite de la barre d'adresse.</p>
+  </div>
+</div>
+
 <!-- ================= BILAN ================= -->
 <div class="sheet" id="summary" hidden>
   <div class="summary">
@@ -271,8 +303,39 @@ const SCENS = {
   stories: { title: 'Raconter un voyage', icon: '🧳', sub: 'Le passé à l\'oral', color: 'var(--mint)', thumb: 'sit', fallback: 'stories',
              open: 'I love travel stories! Tell me about a trip you really enjoyed. Where did you go?',
              ai: 'He tells you about past trips. Ask lively follow-up questions that make him use past tenses (what happened, what he ate, who he met, the funniest moment). Pay special attention to past tense mistakes.' },
+  accent:  { title: 'Accent britannique', icon: '🇬🇧', sub: 'Prononcer comme un Anglais : je t\'écoute mot par mot', color: '#e2557a', thumb: 'ear', drill: true },
 };
 const GOAL = 10;
+/* Phrases d'entraînement à l'accent britannique, ciblées sur les sons difficiles pour un francophone */
+const DRILL = [
+  ['I think three things are worth it.', '« th » : la langue entre les dents, on souffle sans vibrer.'],
+  ['He has a horrible headache.', 'Le « h » se prononce : un souffle léger, comme sur une vitre.'],
+  ['Would you like a glass of water?', '« w » : lèvres arrondies comme « ou ». Britannique : « waw-tuh ».'],
+  ['I can\'t believe it\'s half past eight.', 'Britannique : « can\'t » et « half » avec un « a » long, comme « âh ».'],
+  ['The weather in Scotland is rather lovely.', '« th » doux dans the, weather, rather : langue entre les dents, en faisant vibrer.'],
+  ['I live in a little village near the river.', '« i » court dans live, little, village : plus bref que le « i » français.'],
+  ['Please leave the keys on the seat.', '« ee » long dans please, leave, keys, seat : tire bien le son.'],
+  ['I worked, I walked, and I watched a film.', 'Terminaison -ed : « workt, walkt, watcht », sans prononcer le « e ».'],
+  ['What a lovely photograph of your brother!', 'Accent tonique : PHO-to-graph, BRO-ther.'],
+  ['I\'m going to the theatre on Thursday.', '« th » en début de mot : THEA-tre, THURS-day.'],
+  ['Hello, how are you? I\'m happy to help.', 'Souffle le « h » : hello, how, happy, help.'],
+  ['The hotel is on the high street.', '« h » soufflé : hotel, high. « High street » = la rue commerçante.'],
+  ['I usually have breakfast at seven.', '« usually » : « you-ju-a-lee » ; accent sur BREAK-fast.'],
+  ['It\'s a lovely day, isn\'t it?', 'Question-tag britannique « isn\'t it ? » : la voix descend à la fin.'],
+  ['I\'d like to book a table for four.', 'Britannique : « four » se dit « fôô », sans « r » final.'],
+  ['My car is parked near the garden.', 'Britannique : pas de « r » prononcé en fin de syllabe (car, parked, garden).'],
+  ['Thank you very much for everything.', '« th » de thank : langue entre les dents ; « v » de very bien vibré.'],
+  ['The weekend was absolutely brilliant.', 'Très britannique : « brilliant ». Accent sur AB-so-lute-ly.'],
+  ['Excuse me, where is the nearest station?', '« where » se dit « wèr » ; « station » : STAY-shun.'],
+  ['See you later, mate.', 'Très britannique : « mate » (= mon pote), « later » avec un « t » léger.'],
+  ['It\'s raining again, as usual.', '« again » se dit « a-GUEN » en britannique.'],
+  ['Can I pay by card, please?', '« card » : « câd », « a » long, sans « r ».'],
+  ['I\'ve been working here for three years.', '« three » : th + r ; « years » commence par un « y » bien net.'],
+  ['Shall we have a cup of tea?', 'Très britannique : « Shall we… ? » ; « tea » avec un « ee » long.'],
+  ['The queue at the bank was very long.', '« queue » se dit « kiou ». « v » de very ≠ « w ».'],
+];
+function wordsOf(t) { return t.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean); }
+function missingWords(said, target) { const have = new Set(wordsOf(said)); return wordsOf(target).filter((w) => !have.has(w)); }
 
 /* ---------------- Statistiques ---------------- */
 const today = () => new Date().toISOString().slice(0, 10);
@@ -295,25 +358,32 @@ const BADGES = [
 ];
 
 /* ---------------- Mascotte ---------------- */
-const POSES = ['present', 'wave', 'sit', 'think', 'oops', 'thumbs', 'cheer', 'cool', 'love'];
+const POSES = ['present', 'wave', 'sit', 'think', 'oops', 'thumbs', 'cheer', 'cool', 'love', 'ear', 'clap'];
+const SETS = ['palms', 'tip', 'open', 'side'];   /* gestes pendant qu'il parle ; bouches : 0 fermée, 1 « eh », 2 « ah », 3 « oh » */
 const Mascot = {
-  el: null, imgs: {}, talk: [], pose: null,
+  el: null, imgs: {}, talk: {}, pose: null, set_: 'palms', lvl: 0,
   init() {
     this.el = $('#mascot');
-    for (const p of POSES) { const i = new Image(); i.src = 'img/' + p + '.webp'; i.alt = ''; this.el.appendChild(i); this.imgs[p] = i; }
-    for (let k = 0; k < 4; k++) { const i = new Image(); i.src = 'img/talk' + k + '.webp'; i.alt = ''; this.el.appendChild(i); this.talk.push(i); }
+    const add = (src) => { const i = new Image(); i.src = src; i.alt = ''; i.decoding = 'async'; this.el.appendChild(i); return i; };
+    for (const p of POSES) this.imgs[p] = add('img/' + p + '.webp');
+    for (const g of SETS) this.talk[g] = [0, 1, 2, 3].map((k) => add('img/' + g + k + '.webp'));
   },
-  set(p) {
-    if (p === this.pose) return;
-    Object.values(this.imgs).forEach((i) => i.classList.remove('on'));
-    this.talk.forEach((i) => i.classList.remove('on'));
-    if (p === 'talk') this.talk[0].classList.add('on'); else (this.imgs[p] || this.imgs.present).classList.add('on');
+  clear() { this.el.querySelectorAll('img.on').forEach((i) => i.classList.remove('on')); },
+  set(p, gesture) {
+    const key = p === 'talk' ? 'talk:' + (gesture || this.set_) : p;
+    if (key === this.pose) return;
+    this.clear();
+    if (p === 'talk') { this.set_ = gesture || this.set_; this.lvl = 0; this.talk[this.set_][0].classList.add('on'); }
+    else (this.imgs[p] || this.imgs.present).classList.add('on');
     this.el.classList.remove('pop', 'talking', 'idle'); void this.el.offsetWidth;
     this.el.classList.add(p === 'talk' ? 'talking' : 'idle');
-    if (this.pose !== null && !(p === 'talk' && this.pose === 'present')) this.el.classList.add('pop');
-    this.pose = p;
+    if (this.pose !== null) this.el.classList.add('pop');
+    this.pose = key;
   },
-  mouth(l) { if (this.pose !== 'talk') return; this.talk.forEach((i, k) => i.classList.toggle('on', k === l)); },
+  mouth(l) {
+    if (!this.pose || !this.pose.startsWith('talk:') || l === this.lvl) return;
+    const f = this.talk[this.set_]; f[this.lvl].classList.remove('on'); f[l].classList.add('on'); this.lvl = l;
+  },
 };
 
 /* ---------------- Synchronisation des lèvres ---------------- */
@@ -321,9 +391,9 @@ const Lip = {
   raf: 0, text: '', base: 0, t0: 0, cps: 14, lvl: 0, last: 0,
   level(ch) {
     if (!ch) return null;
-    if (/[aàâäoô]/.test(ch)) return 3;
-    if (/[eéèêëiîïy]/.test(ch)) return 2;
-    if (/[uùûw]/.test(ch)) return 1;
+    if (/[aàâä]/.test(ch)) return 2;
+    if (/[oôuùûw]/.test(ch)) return 3;
+    if (/[eéèêëiîïy]/.test(ch)) return 1;
     if (/[mbp]/.test(ch)) return 0;
     if (/[\s.,!?;:'"()\-]/.test(ch)) return 0;
     return 1;
@@ -334,7 +404,7 @@ const Lip = {
     const now = performance.now();
     const p = this.base + ((now - this.t0) / 1000) * this.cps;
     let l = this.level(this.text[Math.floor(p)]);
-    if (l === null) l = [1, 2, 3, 2, 1, 0][Math.floor(now / 95) % 6];
+    if (l === null) l = [1, 2, 1, 3, 2, 0][Math.floor(now / 95) % 6];
     if (now - this.last > 65 && l !== this.lvl) { this.lvl = l; this.last = now; Mascot.mouth(l); }
     this.raf = requestAnimationFrame(() => this.loop());
   },
@@ -347,16 +417,27 @@ function pickVoice() {
   const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
   const en = vs.filter((v) => /^en[-_](GB|US|AU|IE)/i.test(v.lang));
   const male = /(male|daniel|arthur|george|guy|ryan|thomas|oliver|james|uk english male)/i;
-  voice = en.find((v) => /^en[-_]GB/i.test(v.lang) && male.test(v.name) && !/female/i.test(v.name)) || en.find((v) => male.test(v.name) && !/female/i.test(v.name)) || en.find((v) => /^en[-_]GB/i.test(v.lang)) || en[0] || null;
+  const gb = en.filter((v) => /^en[-_]GB/i.test(v.lang));
+  voice = gb.find((v) => male.test(v.name) && !/female/i.test(v.name)) || gb[0] || en.find((v) => male.test(v.name) && !/female/i.test(v.name)) || en[0] || null;
 }
 if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 
+let lastGesture = 'palms';
+function gestureFor(sentence, idx) {
+  const t = sentence.toLowerCase();
+  if (/^(small tip|tip|careful|attention)/.test(t)) return (lastGesture = 'tip');
+  if (/(repeat after me|say:|listen again)/.test(t)) return (lastGesture = 'side');
+  if (/^(hello|hi|welcome|good morning|good afternoon|good evening|great|wonderful|perfect|well done|that's it|exactly|very good)/.test(t)) return (lastGesture = 'open');
+  if (idx === 0 && /\?$/.test(t)) return (lastGesture = 'palms');
+  const choices = SETS.filter((g) => g !== lastGesture && g !== 'tip');
+  return (lastGesture = choices[Math.floor(Math.random() * choices.length)]);
+}
 function speak(text, rateOverride) {
   return new Promise((resolve) => {
     S.lastSaid = text; $('#say').textContent = text;
     const parts = (text.match(/[^.!?]+[.!?]*/g) || [text]).map((p) => p.trim()).filter(Boolean);
     const rate = rateOverride || ($('#slow').checked ? 0.8 : 0.96);
-    S.speaking = true; Mascot.set('talk'); setMode('speaking'); pauseRec();
+    S.speaking = true; setMode('speaking'); pauseRec();
     let i = 0, done = false, wd = null;
     const finish = () => { if (done) return; done = true; clearTimeout(wd); Lip.stop(); S.speaking = false; S.cancel = null; resolve(); };
     S.cancel = () => { try { speechSynthesis.cancel(); } catch (e) {} finish(); };
@@ -365,6 +446,7 @@ function speak(text, rateOverride) {
       if (done) return;
       if (!window.speechSynthesis || i >= parts.length || !S.running) { finish(); return; }
       const p = parts[i++];
+      Mascot.set('talk', gestureFor(p, i - 1));
       const u = new SpeechSynthesisUtterance(p);
       u.lang = 'en-GB'; if (voice) u.voice = voice; u.rate = rate;
       u.onstart = () => Lip.start(p, rate);
@@ -397,7 +479,7 @@ function setupRec() {
 }
 function listen() {
   if (!S.running || S.paused) return;
-  Mascot.set('sit'); setMode('listening'); S.want = true;
+  Mascot.set('ear'); setMode('listening'); S.want = true;
   if (rec) { try { rec.start(); } catch (e) {} }
 }
 function pauseRec() { if ($('#headset').checked) return; S.want = false; if (rec) { try { rec.stop(); } catch (e) {} } }
@@ -449,23 +531,51 @@ function scriptedTurn(text) {
   return { reply: react + ' ' + q, correction: c, mood: 'happy', end: false };
 }
 
+async function drillNext(prefix) {
+  if (S.di >= S.drill.length) { Mascot.set('cheer'); confetti(); await speak((prefix || '') + 'Brilliant work on your accent today! See you soon.'); await finish(); return; }
+  const [t, tip] = S.drill[S.di];
+  S.expect = t; S.tries = 0;
+  $('#fixW').textContent = ''; $('#fixR').textContent = t; $('#fixT').textContent = tip; $('#fix').hidden = false; $('#rep').hidden = true;
+  await speak((prefix || '') + 'Repeat after me: ' + t, 0.85);
+}
+async function drillTurn(text) {
+  const t = S.expect, miss = missingWords(text, t), total = wordsOf(t).length;
+  const score = Math.round(100 * (total - miss.length) / total);
+  $('#fixW').textContent = text + '  (' + score + ' %)';
+  if (score >= 90) {
+    S.answersNow++; { const st = stats(); st.answers++; st.perfect++; saveStats(st); }
+    Mascot.set('clap'); gain(score === 100 ? 5 : 3); progress(); await wait(800);
+    S.di++; await drillNext(pick(E.PRAISE) + ' ');
+    return;
+  }
+  S.tries++;
+  if (S.tries >= 3) { S.answersNow++; recordFault({ wrong: text, right: t, tip: $('#fixT').textContent }); progress(); S.di++; await drillNext('Good effort, we will practise it again. '); return; }
+  const focus = miss.slice().sort((a, b) => b.length - a.length).slice(0, 3);
+  $('#rep').hidden = false; $('#rep').textContent = '👂 Mots à travailler : ' + focus.join(', ');
+  Mascot.set('oops'); await wait(700);
+  await speak('Almost! Listen carefully: ' + focus.join('. ') + '. Now the whole sentence: ' + t, 0.75);
+}
+
 async function handle(text) {
   $('#you').textContent = '« ' + text + ' »';
   const cmd = E.command(text);
   if (cmd === 'repeat') { await speak(S.lastSaid); return; }
   if (cmd === 'slower') { $('#slow').checked = true; savePref('slow'); await speak(S.lastSaid, 0.75); return; }
+  if (S.scen.drill) { await drillTurn(text); return; }
 
   /* il répète la phrase corrigée */
   if (S.expect) {
     const sim = E.similarity(text, S.expect);
     if (sim >= 0.8 || (sim >= 0.55 && E.check(text).length === 0)) {
       const st = stats(); st.fixes++; saveStats(st); S.fixedNow++;
-      hideFix(); Mascot.set('thumbs'); gain(5); await wait(900);
+      hideFix(); Mascot.set('clap'); gain(5); await wait(900);
       const p = S.pending; S.expect = null; await speak(pick(E.PRAISE) + ' ' + p); return;
     }
     S.tries++;
     if (S.tries >= 2) { const p = S.pending, ex = S.expect; S.expect = null; hideFix(); await speak('No problem, we will practise it again later. ' + p); return; }
-    await speak('Almost! Listen again: ' + S.expect, 0.82); return;
+    const miss = missingWords(text, S.expect).sort((a, b) => b.length - a.length).slice(0, 3);
+    if (miss.length) { $('#rep').textContent = '👂 Mots à travailler : ' + miss.join(', '); }
+    await speak('Almost! Listen ' + (miss.length ? 'to these words: ' + miss.join('. ') + '. And again: ' : 'again: ') + S.expect, 0.8); return;
   }
 
   S.answersNow++; { const st = stats(); st.answers++; saveStats(st); }
@@ -494,7 +604,7 @@ async function handle(text) {
   hideFix();
   const words = text.trim().split(/\s+/).length;
   if (words >= 5) { const st = stats(); st.perfect++; saveStats(st); gain(3); } else gain(1);
-  if (r.mood === 'impressed' || r.mood === 'laugh') { Mascot.set(r.mood === 'laugh' ? 'cheer' : 'thumbs'); await wait(700); }
+  if (r.mood === 'impressed' || r.mood === 'laugh') { Mascot.set(r.mood === 'laugh' ? 'cheer' : 'clap'); await wait(700); }
   else if (r.mood === 'surprised') { Mascot.set('oops'); await wait(600); }
   await speak(r.reply);
   if (r.end) await finish();
@@ -503,8 +613,18 @@ async function handle(text) {
 async function start(key) {
   S.scen = SCENS[key]; S.key = key; S.running = true; S.paused = false; S.busy = false; S.expect = null;
   S.done = 0; S.earned = 0; S.fixedNow = 0; S.answersNow = 0; S.faultsNow = []; S.step = 0; S.free = false; S.used = [];
-  S.cur = E.SCENARIOS[S.scen.fallback].steps[0];
+  S.cur = S.scen.fallback ? E.SCENARIOS[S.scen.fallback].steps[0] : null;
   S.useAI = !!(LS('speakup.key') || '').trim();
+  if (S.scen.drill) {
+    S.drill = DRILL.slice().sort(() => Math.random() - 0.5).slice(0, GOAL); S.di = 0;
+    const st0 = stats(); if (!st0.days.includes(today())) st0.days.push(today()); saveStats(st0);
+    $('#scenPill').textContent = S.scen.icon + ' Accent'; $('#stars2').textContent = st0.stars; $('#you').textContent = ''; hideFix(); renderDots();
+    document.body.classList.add('in-stage'); $('#home').hidden = true; $('#stage').hidden = false;
+    setupRec(); if (!SR) $('#typebar').hidden = false;
+    Mascot.pose = null; Mascot.set('wave'); await wait(400);
+    await drillNext('Let us work on your British accent. Listen, then say the sentence just like me. ');
+    listen(); return;
+  }
   const open = S.useAI ? S.scen.open : S.cur.q;
   S.history = [{ role: 'model', text: JSON.stringify({ reply: open, correction: null, mood: 'happy', end: false }) }];
   const st = stats(); if (!st.days.includes(today())) st.days.push(today()); st.days = st.days.slice(-400); saveStats(st);
@@ -552,7 +672,7 @@ function renderHome() {
   $('#helloSub').textContent = streakOf(st.days) > 1 ? streakOf(st.days) + ' jours d\'affilée, on continue ?' : 'On parle anglais quelques minutes ?';
   const cards = $('#cards'); cards.textContent = '';
   for (const [k, sc] of Object.entries(SCENS)) {
-    const b = document.createElement('button'); b.className = 'card'; b.style.background = sc.color;
+    const b = document.createElement('button'); b.className = 'card' + (sc.drill ? ' wide' : ''); b.style.background = sc.color;
     const t = document.createElement('b'); t.textContent = sc.title;
     const s = document.createElement('span'); s.textContent = sc.sub;
     const im = document.createElement('img'); im.src = 'img/' + sc.thumb + '.webp'; im.alt = '';
@@ -610,6 +730,18 @@ $('#kbdBtn').onclick = () => { $('#typebar').hidden = !$('#typebar').hidden; if 
 $('#typebar').onsubmit = (e) => { e.preventDefault(); const v = $('#typed').value.trim(); if (!v || !S.running || S.busy) return; $('#typed').value = ''; if (S.speaking) S.cancel && S.cancel(); S.live = v; clearTimeout(S.timer); endTurn(); };
 $('#again').onclick = () => { $('#summary').hidden = true; start(S.key); };
 $('#toHome').onclick = backHome;
+
+/* ---------------- Installation de l'appli ---------------- */
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#installBtn').hidden = false; });
+window.addEventListener('appinstalled', () => { installEvt = null; $('#installBtn').hidden = true; });
+if (!standalone()) $('#installBtn').hidden = false;
+$('#installBtn').onclick = async () => {
+  if (installEvt) { installEvt.prompt(); const c = await installEvt.userChoice.catch(() => null); if (c && c.outcome === 'accepted') $('#installBtn').hidden = true; installEvt = null; }
+  else $('#install').hidden = false;
+};
+$('#closeInstall').onclick = () => { $('#install').hidden = true; };
 
 Mascot.init(); renderHome();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
