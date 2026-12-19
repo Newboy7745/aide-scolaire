@@ -1,16 +1,16 @@
 {
   "name": "Speak Up",
   "short_name": "Speak Up",
-  "description": "Pratique l'anglais à l'oral avec corrections en direct",
+  "description": "Parle anglais avec ta mascotte, corrections en direct",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#101e2d",
-  "theme_color": "#101e2d",
+  "background_color": "#bfe6ff",
+  "theme_color": "#bfe6ff",
   "lang": "fr",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }
